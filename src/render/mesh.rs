@@ -74,6 +74,8 @@ pub struct ExtractedMesh {
     pub(crate) material_id: Option<MaterialId>,
     /// Base index into `Extracted::skin_matrices`, or `u32::MAX` if unskinned.
     pub(crate) skin_offset: u32,
+    /// 1-based index into `Extracted::pick_entity_bits` (0 = unpickable).
+    pub(crate) pick_id: u32,
 }
 
 #[repr(C)]
@@ -92,6 +94,7 @@ pub(crate) struct Instance {
     pub(crate) rotation: Quat,
     pub(crate) material_idx: u32,
     pub(crate) skin_offset: u32,
+    pub(crate) pick_id: u32,
 }
 
 impl Instance {
@@ -103,6 +106,8 @@ impl Instance {
             self.rotation * Vec3::new(0.0, 0.0, 1.0 / self.scale.z),
         );
         let n = normal.to_cols_array_2d();
+        let packed_material_and_pick =
+            (self.material_idx & 0xFFFF) | ((self.pick_id & 0xFFFF) << 16);
         InstanceRaw {
             model: model.to_cols_array_2d(),
             normal: [
@@ -110,7 +115,7 @@ impl Instance {
                 [n[1][0], n[1][1], n[1][2], 0.0],
                 [n[2][0], n[2][1], n[2][2], 0.0],
             ],
-            material_idx: self.material_idx,
+            material_idx: packed_material_and_pick,
             skin_offset: self.skin_offset,
             _pad: [0; 2],
         }

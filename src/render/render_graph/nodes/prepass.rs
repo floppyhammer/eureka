@@ -123,6 +123,20 @@ impl Node for PrePassNode {
                     dimension: wgpu::TextureDimension::D2,
                 }),
             )
+            .output(
+                standard_resources::prepass_entity_id(),
+                ResourceSpec::Texture(TextureKey {
+                    width: 0,
+                    height: 0,
+                    format: Some(wgpu::TextureFormat::R32Uint),
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                        | wgpu::TextureUsages::TEXTURE_BINDING
+                        | wgpu::TextureUsages::COPY_SRC,
+                    layers: 1,
+                    mip_levels: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                }),
+            )
     }
 
     fn run(&mut self, context: &mut FrameContext) {
@@ -179,6 +193,11 @@ impl Node for PrePassNode {
                             blend: None,
                             write_mask: wgpu::ColorWrites::ALL,
                         }),
+                        Some(wgpu::ColorTargetState {
+                            format: wgpu::TextureFormat::R32Uint,
+                            blend: None,
+                            write_mask: wgpu::ColorWrites::ALL,
+                        }),
                     ],
                 }),
                 primitive: wgpu::PrimitiveState {
@@ -206,6 +225,7 @@ impl Node for PrePassNode {
         let main_depth = context.texture(&standard_resources::main_depth());
         let normal_tex = context.texture(&standard_resources::prepass_normal());
         let velocity_tex = context.texture(&standard_resources::prepass_velocity());
+        let entity_id_tex = context.texture(&standard_resources::prepass_entity_id());
 
         let camera_buffer = context.buffer(&standard_resources::camera_buffer());
         let camera_layout = context.backend.get_bind_group_layout("camera_bind_group_layout").unwrap().clone();
@@ -250,6 +270,15 @@ impl Node for PrePassNode {
                             store: wgpu::StoreOp::Store,
                         },
                     }),
+                    Some(wgpu::RenderPassColorAttachment {
+                        view: &entity_id_tex.view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    }),
                 ],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &main_depth.view,
@@ -279,6 +308,41 @@ impl Node for PrePassNode {
                     if !context.prepared.draw_counts.is_empty() {
                         render_pass.multi_draw_indexed_indirect(&indirect_buffer.buffer, 0, context.prepared.draw_counts[0]);
                     }
+                }
+            }
+        }
+
+        if !context.backend.pick_in_flight {
+            if let Some((px, py)) = context.backend.pick_request.take() {
+                let width = entity_id_tex.texture.width();
+                let height = entity_id_tex.texture.height();
+                if width > 0 && height > 0 {
+                    let x = px.min(width - 1);
+                    let y = py.min(height - 1);
+                    context.encoder.copy_texture_to_buffer(
+                        wgpu::TexelCopyTextureInfo {
+                            texture: &entity_id_tex.texture,
+                            mip_level: 0,
+                            origin: wgpu::Origin3d { x, y, z: 0 },
+                            aspect: wgpu::TextureAspect::All,
+                        },
+                        wgpu::TexelCopyBufferInfo {
+                            buffer: &context.backend.pick_staging_buffer,
+                            layout: wgpu::TexelCopyBufferLayout {
+                                offset: 0,
+                                bytes_per_row: Some(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT),
+                                rows_per_image: Some(1),
+                            },
+                        },
+                        wgpu::Extent3d {
+                            width: 1,
+                            height: 1,
+                            depth_or_array_layers: 1,
+                        },
+                    );
+                    context.backend.pick_pending_entities =
+                        context.extracted.pick_entity_bits.clone();
+                    context.backend.pick_ready_to_map = true;
                 }
             }
         }

@@ -56,6 +56,7 @@ pub enum RenderCommand {
     ),
     Resize(u32, u32),
     UpdateConfig(RenderGraphConfig),
+    Pick(u32, u32),
 }
 
 /// 运行在独立线程的渲染后端
@@ -92,6 +93,15 @@ pub struct RenderBackend {
     timestamp_mapped_flags: Vec<Arc<std::sync::atomic::AtomicBool>>,
     timestamp_active: Vec<bool>, // 新增：追踪缓冲区是否正在被 GPU 或 CPU 使用
     current_timestamp_index: usize,
+
+    // GPU Picking (1x1 async readback)
+    pub(crate) pick_request: Option<(u32, u32)>,
+    pub(crate) pick_staging_buffer: wgpu::Buffer,
+    pub(crate) pick_mapped_flag: Arc<std::sync::atomic::AtomicBool>,
+    pub(crate) pick_in_flight: bool,
+    pub(crate) pick_ready_to_map: bool,
+    pub(crate) pick_pending_entities: Vec<u64>,
+    pub(crate) pick_result_tx: std::sync::mpsc::Sender<Option<u64>>,
 }
 
 impl RenderBackend {
@@ -102,6 +112,7 @@ impl RenderBackend {
         imported_mesh_cache: Arc<RwLock<MeshCache>>,
         imported_material_cache: Arc<RwLock<MaterialCache>>,
         imported_mesh_allocator: Arc<RwLock<MeshAllocator>>,
+        pick_result_tx: std::sync::mpsc::Sender<Option<u64>>,
     ) -> Self {
         let surface_format = render_server.surface_config.format;
         let egui_backend_renderer = Some(EguiBackendRenderer::new(
@@ -226,6 +237,13 @@ impl RenderBackend {
             log::warn!("GPU Profiling: Disabled (hardware doesn't support TIMESTAMP_QUERY_INSIDE_ENCODERS)");
         }
 
+        let pick_staging_buffer = render_server.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("GPU Pick Staging Buffer"),
+            size: wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as u64,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+
         Self {
             surface,
             egui_backend_renderer,
@@ -251,6 +269,13 @@ impl RenderBackend {
             timestamp_mapped_flags,
             timestamp_active,
             current_timestamp_index: 0,
+            pick_request: None,
+            pick_staging_buffer,
+            pick_mapped_flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            pick_in_flight: false,
+            pick_ready_to_map: false,
+            pick_pending_entities: Vec::new(),
+            pick_result_tx,
         }
     }
 
@@ -307,6 +332,14 @@ impl RenderBackend {
 
         // 处理旧数据并释放缓冲区
         self.process_timestamps(render_context);
+        self.process_pick_readback();
+
+        if self.pick_request.is_none() {
+            self.pick_request = extracted.pick_request;
+        }
+        if !has_3d {
+            self.pick_request = None;
+        }
 
         let surface_texture = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(texture) => texture,
@@ -442,12 +475,54 @@ impl RenderBackend {
                 (self.current_timestamp_index + 1) % self.timestamp_destination_buffers.len();
         }
 
+        if self.pick_ready_to_map {
+            self.pick_ready_to_map = false;
+            self.pick_in_flight = true;
+            let flag = self.pick_mapped_flag.clone();
+            self.pick_staging_buffer
+                .slice(0..4)
+                .map_async(wgpu::MapMode::Read, move |result| {
+                    if result.is_ok() {
+                        flag.store(true, std::sync::atomic::Ordering::Release);
+                    }
+                });
+        }
+
         // 必须调用 poll(Poll) 来推进异步映射的进度，但这不会阻塞线程
         let _ = render_context.device.poll(wgpu::PollType::Poll);
 
         render_context
             .render_frame_count
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    fn process_pick_readback(&mut self) {
+        if self
+            .pick_mapped_flag
+            .load(std::sync::atomic::Ordering::Acquire)
+        {
+            let pick_id = {
+                let slice = self.pick_staging_buffer.slice(0..4);
+                let data = slice
+                    .get_mapped_range()
+                    .expect("Failed to get mapped range");
+                u32::from_le_bytes([data[0], data[1], data[2], data[3]])
+            };
+            self.pick_staging_buffer.unmap();
+            self.pick_mapped_flag
+                .store(false, std::sync::atomic::Ordering::Release);
+            self.pick_in_flight = false;
+
+            let entity_bits = if pick_id == 0 {
+                None
+            } else {
+                self.pick_pending_entities
+                    .get((pick_id - 1) as usize)
+                    .copied()
+            };
+            log::info!("[Pick] Readback pick_id={} -> entity_bits={:?}", pick_id, entity_bits);
+            let _ = self.pick_result_tx.send(entity_bits);
+        }
     }
 
     fn process_timestamps(&mut self, render_context: &RenderContext) {
@@ -612,6 +687,7 @@ impl RenderBackend {
                     rotation: mesh.transform.rotation,
                     material_idx,
                     skin_offset: mesh.skin_offset,
+                    pick_id: mesh.pick_id,
                 }
                 .to_raw();
 
@@ -798,6 +874,7 @@ impl RenderBackend {
                     rotation: mesh.transform.rotation,
                     material_idx,
                     skin_offset: mesh.skin_offset,
+                    pick_id: mesh.pick_id,
                 }
                 .to_raw(),
             );

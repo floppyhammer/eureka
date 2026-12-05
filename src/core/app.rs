@@ -39,6 +39,8 @@ pub struct App {
     /// 逻辑更新累加器，用于固定步长更新
     accumulator: f64,
     last_tick_time: std::time::Instant,
+    cursor_position: (u32, u32),
+    pending_pick: Option<(u32, u32)>,
 }
 
 impl App {
@@ -70,6 +72,8 @@ impl App {
             update_callbacks: Vec::new(),
             accumulator: 0.0,
             last_tick_time: std::time::Instant::now(),
+            cursor_position: (0, 0),
+            pending_pick: None,
         }
     }
 
@@ -264,6 +268,14 @@ impl App {
             return;
         };
 
+        // 接收来自渲染线程的异步 GPU 拾取结果并同步到 egui 选中状态
+        while let Ok(maybe_bits) = render_world.pick_result_rx.try_recv() {
+            log::info!("[Pick] App received pick result: {:?}", maybe_bits);
+            if let Some(egui) = &mut self.egui_main {
+                egui.selected_entity = maybe_bits.and_then(hecs::Entity::from_bits);
+            }
+        }
+
         // Send to render thread using try_send to avoid blocking the logic thread.
         // If the render thread is too far behind, we just skip this frame's extraction.
         let (tris, textures_delta, scale_factor) = if let Some(egui) = &mut self.egui_main {
@@ -309,7 +321,10 @@ impl App {
         };
 
         // Extract render entities from the draw commands.
-        let extracted = self.world.extract_render_objects();
+        let mut extracted = self.world.extract_render_objects();
+        if self.pending_pick.is_some() {
+            extracted.pick_request = self.pending_pick.take();
+        }
 
         // Update server GPU resources (text).
         singletons.font_server.prepare(
@@ -325,7 +340,10 @@ impl App {
                 std::sync::mpsc::TrySendError::Full(c) => Some(c),
                 std::sync::mpsc::TrySendError::Disconnected(c) => Some(c),
             };
-            if let Some(RenderCommand::Render(_, _, unsent_delta, _)) = unsent_cmd {
+            if let Some(RenderCommand::Render(unsent_extracted, _, unsent_delta, _)) = unsent_cmd {
+                if unsent_extracted.pick_request.is_some() && self.pending_pick.is_none() {
+                    self.pending_pick = unsent_extracted.pick_request;
+                }
                 if let Some(egui) = &mut self.egui_main {
                     egui.recover_textures_delta(unsent_delta);
                 }
@@ -452,8 +470,32 @@ impl ApplicationHandler for App {
                 }
             }
             _ => {
+                if let WindowEvent::CursorMoved { position, .. } = &event {
+                    self.cursor_position = (
+                        position.x.max(0.0) as u32,
+                        position.y.max(0.0) as u32,
+                    );
+                }
+                let egui_over_ui = self.egui_main.as_ref().map_or(false, |e| {
+                    e.egui_ctx.pointer_hover_pos().map_or(false, |pos| {
+                        e.egui_ctx
+                            .layer_id_at(pos)
+                            .map_or(false, |layer| layer.order != egui::Order::Background)
+                    })
+                });
+                if !egui_over_ui {
+                    if let WindowEvent::MouseInput {
+                        state: ElementState::Pressed,
+                        button: winit::event::MouseButton::Left,
+                        ..
+                    } = &event
+                    {
+                        log::info!("[Pick] Left click queued at {:?}", self.cursor_position);
+                        self.pending_pick = Some(self.cursor_position);
+                    }
+                }
                 // Other input events should be handled by the input server if not consumed by egui.
-                if !egui_consumed {
+                if !egui_consumed || !egui_over_ui {
                     self.input(&event);
                 }
             }

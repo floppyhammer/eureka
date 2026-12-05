@@ -419,6 +419,10 @@ pub mod standard_resources {
         ResourceId::new("prepass_normal")
     }
 
+    pub fn prepass_entity_id() -> TextureId {
+        ResourceId::new("prepass_entity_id")
+    }
+
     pub fn prepass_velocity() -> TextureId {
         ResourceId::new("prepass_velocity")
     }

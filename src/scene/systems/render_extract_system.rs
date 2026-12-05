@@ -157,12 +157,15 @@ pub fn extract_render_objects(ecs: &mut World) -> Extracted {
     }
 
     // 3. 提取 3D 模型
-    for (model, global) in ecs
-        .query::<(&crate::scene::d3::Model, &GlobalTransform)>()
+    for (entity, model, global) in ecs
+        .query::<(hecs::Entity, &crate::scene::d3::Model, &GlobalTransform)>()
         .iter()
     {
         use crate::math::transform::Transform3d;
         use crate::render::ExtractedMesh;
+
+        extracted.pick_entity_bits.push(entity.to_bits().get());
+        let pick_id = extracted.pick_entity_bits.len() as u32;
 
         let (scale, rotation, translation) = global.0.to_scale_rotation_translation();
         let global_transform = Transform3d {
@@ -197,6 +200,7 @@ pub fn extract_render_objects(ecs: &mut World) -> Extracted {
                 mesh_id: model.meshes[i],
                 material_id: model.materials[i],
                 skin_offset,
+                pick_id,
             });
         }
     }

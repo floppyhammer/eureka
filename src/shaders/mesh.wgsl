@@ -176,7 +176,7 @@ fn vs_main(vertex: VertexInput, instance: InstanceInput) -> VertexOutput {
     out.world_tangent = world_tangent;
     out.world_bitangent = world_bitangent;
     out.world_normal = world_normal;
-    out.material_idx = instance.material_idx;
+    out.material_idx = instance.material_idx & 0xFFFFu;
 
     return out;
 }

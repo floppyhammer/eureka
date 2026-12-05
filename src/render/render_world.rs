@@ -17,6 +17,8 @@ pub struct Extracted {
     pub(crate) sprites: Vec<ExtractedSprite2d>,
     pub(crate) meshes: Vec<ExtractedMesh>,
     pub(crate) skin_matrices: Vec<[[f32; 4]; 4]>,
+    pub(crate) pick_entity_bits: Vec<u64>,
+    pub(crate) pick_request: Option<(u32, u32)>,
 
     pub(crate) cameras: ExtractedCameras,
     pub(crate) lights: ExtractedLights,
@@ -38,6 +40,8 @@ pub struct RenderWorld {
     pub imported_material_cache: Arc<RwLock<MaterialCache>>,
     /// 共享句柄：网格分配器
     pub imported_mesh_allocator: Arc<RwLock<MeshAllocator>>,
+    /// 异步 GPU 拾取结果接收端（返回 `hecs::Entity` 的 bits）
+    pub pick_result_rx: std::sync::mpsc::Receiver<Option<u64>>,
 }
 
 impl RenderWorld {
@@ -51,6 +55,7 @@ impl RenderWorld {
         // Use a capacity based on frames in flight to prevent deadlocks in get_current_texture.
         let channel_cap = (render_context.frames_in_flight.saturating_sub(1)) as usize;
         let (tx, rx) = std::sync::mpsc::sync_channel::<RenderCommand>(channel_cap.max(1));
+        let (pick_tx, pick_rx) = std::sync::mpsc::channel::<Option<u64>>();
 
         // 初始化渲染后端（RenderBackend），负责管理 wgpu 设备交互、渲染管线、渲染图（RenderGraph）及表面配置
         let mut backend = RenderBackend::new(
@@ -60,6 +65,7 @@ impl RenderWorld {
             imported_mesh_cache.clone(),
             imported_material_cache.clone(),
             imported_mesh_allocator.clone(),
+            pick_tx,
         );
 
         // 启动独立的渲染线程。
@@ -85,6 +91,9 @@ impl RenderWorld {
                     RenderCommand::UpdateConfig(config) => {
                         backend.set_render_config(config);
                     }
+                    RenderCommand::Pick(x, y) => {
+                        backend.pick_request = Some((x, y));
+                    }
                 }
             }
         });
@@ -95,6 +104,7 @@ impl RenderWorld {
             imported_mesh_cache,
             imported_material_cache,
             imported_mesh_allocator,
+            pick_result_rx: pick_rx,
         }
     }
 

@@ -64,6 +64,7 @@ struct VertexOutput {
     @location(4) @interpolate(flat) material_idx: u32,
     @location(5) cur_clip_pos: vec4<f32>,
     @location(6) prev_clip_pos: vec4<f32>,
+    @location(7) @interpolate(flat) pick_id: u32,
 }
 
 @vertex
@@ -110,7 +111,8 @@ fn vs_main(vertex: VertexInput, instance: InstanceInput) -> VertexOutput {
     out.world_tangent = world_tangent;
     out.world_bitangent = world_bitangent;
     out.tex_coords = vertex.tex_coords;
-    out.material_idx = instance.material_idx;
+    out.material_idx = instance.material_idx & 0xFFFFu;
+    out.pick_id = instance.material_idx >> 16u;
 
     // Velocity 计算：使用不带抖动的矩阵计算 NDC 差异
     out.cur_clip_pos = camera.unjittered_view_proj * world_pos;
@@ -122,6 +124,7 @@ fn vs_main(vertex: VertexInput, instance: InstanceInput) -> VertexOutput {
 struct FragmentOutput {
     @location(0) normal: vec4<f32>,
     @location(1) velocity: vec2<f32>,
+    @location(2) entity_id: u32,
 }
 
 @fragment
@@ -163,5 +166,6 @@ fn fs_main(in: VertexOutput) -> FragmentOutput {
     var out: FragmentOutput;
     out.normal = vec4<f32>(view_normal * 0.5 + 0.5, roughness);
     out.velocity = velocity;
+    out.entity_id = in.pick_id;
     return out;
 }
