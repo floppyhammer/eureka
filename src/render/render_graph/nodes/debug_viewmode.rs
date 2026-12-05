@@ -1,5 +1,8 @@
+use super::common::{
+    create_fullscreen_pipeline, depth_tex2d_entry, run_fullscreen_pass, sampler_entry, tex2d_entry,
+    uniform_entry,
+};
 use crate::render::camera::CameraUniform;
-use crate::render::create_render_pipeline;
 use crate::render::render_backend::PreparedFrame;
 use crate::render::render_graph::config::DebugViewmode;
 use crate::render::render_graph::{standard_resources, FrameContext, Node, SamplerKey};
@@ -127,99 +130,25 @@ impl Node for DebugViewmodeNode {
                 device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                     label: Some("Debug Viewmode Bind Group Layout"),
                     entries: &[
-                        wgpu::BindGroupLayoutEntry {
-                            binding: 0,
-                            visibility: wgpu::ShaderStages::FRAGMENT,
-                            ty: wgpu::BindingType::Buffer {
-                                ty: wgpu::BufferBindingType::Uniform,
-                                has_dynamic_offset: false,
-                                min_binding_size: None,
-                            },
-                            count: None,
-                        },
-                        wgpu::BindGroupLayoutEntry {
-                            binding: 1,
-                            visibility: wgpu::ShaderStages::FRAGMENT,
-                            ty: wgpu::BindingType::Buffer {
-                                ty: wgpu::BufferBindingType::Uniform,
-                                has_dynamic_offset: false,
-                                min_binding_size: None,
-                            },
-                            count: None,
-                        },
-                        wgpu::BindGroupLayoutEntry {
-                            binding: 2,
-                            visibility: wgpu::ShaderStages::FRAGMENT,
-                            ty: wgpu::BindingType::Texture {
-                                sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                                view_dimension: wgpu::TextureViewDimension::D2,
-                                multisampled: false,
-                            },
-                            count: None,
-                        },
-                        wgpu::BindGroupLayoutEntry {
-                            binding: 3,
-                            visibility: wgpu::ShaderStages::FRAGMENT,
-                            ty: wgpu::BindingType::Texture {
-                                sample_type: wgpu::TextureSampleType::Depth,
-                                view_dimension: wgpu::TextureViewDimension::D2,
-                                multisampled: false,
-                            },
-                            count: None,
-                        },
-                        wgpu::BindGroupLayoutEntry {
-                            binding: 4,
-                            visibility: wgpu::ShaderStages::FRAGMENT,
-                            ty: wgpu::BindingType::Texture {
-                                sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                                view_dimension: wgpu::TextureViewDimension::D2,
-                                multisampled: false,
-                            },
-                            count: None,
-                        },
-                        wgpu::BindGroupLayoutEntry {
-                            binding: 5,
-                            visibility: wgpu::ShaderStages::FRAGMENT,
-                            ty: wgpu::BindingType::Texture {
-                                sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                                view_dimension: wgpu::TextureViewDimension::D2,
-                                multisampled: false,
-                            },
-                            count: None,
-                        },
-                        wgpu::BindGroupLayoutEntry {
-                            binding: 6,
-                            visibility: wgpu::ShaderStages::FRAGMENT,
-                            ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                            count: None,
-                        },
+                        uniform_entry(0, false),
+                        uniform_entry(1, false),
+                        tex2d_entry(2, true),
+                        depth_tex2d_entry(3),
+                        tex2d_entry(4, true),
+                        tex2d_entry(5, true),
+                        sampler_entry(6, true),
                     ],
                 });
-
-            let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("Debug Viewmode Pipeline Layout"),
-                bind_group_layouts: &[Some(&bind_group_layout)],
-                immediate_size: 0,
-            });
 
             let source = include_str!("../../../shaders/debug_viewmode.wgsl")
                 .replace("#import eureka::camera::Camera", crate::render::camera::CAMERA_STRUCT_WGSL);
 
-            let shader = wgpu::ShaderModuleDescriptor {
-                label: Some("Debug Viewmode Shader"),
-                source: wgpu::ShaderSource::Wgsl(source.into()),
-            };
-
-            self.pipeline = Some(create_render_pipeline(
+            self.pipeline = Some(create_fullscreen_pipeline(
                 device,
-                &pipeline_layout,
-                Some(context.render_context.surface_config.format),
-                None,
-                &[],
-                shader,
                 "Debug Viewmode Pipeline",
-                false,
-                None,
+                &source,
+                context.render_context.surface_config.format,
+                &[&bind_group_layout],
             ));
 
             context
@@ -296,27 +225,12 @@ impl Node for DebugViewmodeNode {
             },
         );
 
-        let mut render_pass = context
-            .encoder
-            .begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("Debug Viewmode Pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: context.final_output_view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-
-        render_pass.set_pipeline(self.pipeline.as_ref().unwrap());
-        render_pass.set_bind_group(0, &bind_group, &[]);
-        render_pass.draw(0..3, 0..1);
+        run_fullscreen_pass(
+            context.encoder,
+            "Debug Viewmode Pass",
+            context.final_output_view,
+            self.pipeline.as_ref().unwrap(),
+            &bind_group,
+        );
     }
 }

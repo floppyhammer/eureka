@@ -1,5 +1,6 @@
 pub mod bloom;
 pub mod clear;
+pub(crate) mod common;
 pub mod culling;
 pub mod debug_viewmode;
 pub mod depth_pyramid;

@@ -70,62 +70,26 @@ impl Node for FxaaNode {
         if self.pipeline.is_none() {
             let device = &context.render_context.device;
 
+            use super::common::{
+                create_fullscreen_pipeline, sampler_entry, tex2d_entry, uniform_entry,
+            };
+
             let bind_group_layout =
                 device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                     label: Some("FXAA Bind Group Layout"),
                     entries: &[
-                        wgpu::BindGroupLayoutEntry {
-                            binding: 0,
-                            visibility: wgpu::ShaderStages::FRAGMENT,
-                            ty: wgpu::BindingType::Texture {
-                                sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                                view_dimension: wgpu::TextureViewDimension::D2,
-                                multisampled: false,
-                            },
-                            count: None,
-                        },
-                        wgpu::BindGroupLayoutEntry {
-                            binding: 1,
-                            visibility: wgpu::ShaderStages::FRAGMENT,
-                            ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                            count: None,
-                        },
-                        // 新增：Uniform 开关
-                        wgpu::BindGroupLayoutEntry {
-                            binding: 2,
-                            visibility: wgpu::ShaderStages::FRAGMENT,
-                            ty: wgpu::BindingType::Buffer {
-                                ty: wgpu::BufferBindingType::Uniform,
-                                has_dynamic_offset: false,
-                                min_binding_size: None,
-                            },
-                            count: None,
-                        },
+                        tex2d_entry(0, true),
+                        sampler_entry(1, true),
+                        uniform_entry(2, false),
                     ],
                 });
 
-            let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("FXAA Pipeline Layout"),
-                bind_group_layouts: &[Some(&bind_group_layout)],
-                immediate_size: 0,
-            });
-
-            let shader = wgpu::ShaderModuleDescriptor {
-                label: Some("FXAA Shader"),
-                source: wgpu::ShaderSource::Wgsl(include_str!("../../../shaders/fxaa.wgsl").into()),
-            };
-
-            use crate::render::create_render_pipeline;
-            self.pipeline = Some(create_render_pipeline(
+            self.pipeline = Some(create_fullscreen_pipeline(
                 device,
-                &pipeline_layout,
-                Some(context.render_context.surface_config.format),
-                None,
-                &[],
-                shader,
                 "FXAA Pipeline",
-                false,
-                None,
+                include_str!("../../../shaders/fxaa.wgsl"),
+                context.render_context.surface_config.format,
+                &[&bind_group_layout],
             ));
 
             context
@@ -191,27 +155,12 @@ impl Node for FxaaNode {
             &context.texture(&self.output_slot).view
         };
 
-        let mut render_pass = context
-            .encoder
-            .begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("FXAA Pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: output_view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-
-        render_pass.set_pipeline(pipeline);
-        render_pass.set_bind_group(0, &bind_group, &[]);
-        render_pass.draw(0..3, 0..1);
+        super::common::run_fullscreen_pass(
+            context.encoder,
+            "FXAA Pass",
+            output_view,
+            pipeline,
+            &bind_group,
+        );
     }
 }
