@@ -158,8 +158,7 @@ pub fn extract_render_objects(ecs: &mut World) -> Extracted {
 
     // 3. 提取 3D 模型
     for (entity, model, global) in ecs
-        .query::<(hecs::Entity, &crate::scene::d3::Model, &GlobalTransform)>()
-        .iter()
+        .query_mut::<(hecs::Entity, &mut crate::scene::d3::Model, &GlobalTransform)>()
     {
         use crate::math::transform::Transform3d;
         use crate::render::ExtractedMesh;
@@ -175,34 +174,62 @@ pub fn extract_render_objects(ecs: &mut World) -> Extracted {
         };
 
         let mut skin_offsets: Vec<u32> = Vec::new();
-        if let Some(ref skeleton) = model.skeleton {
-            for skin_mats in &skeleton.skin_matrices {
+        let mut prev_skin_offsets: Vec<u32> = Vec::new();
+        if let Some(ref mut skeleton) = model.skeleton {
+            let has_prev = skeleton.prev_skin_matrices.len() == skeleton.skin_matrices.len();
+            for (s_idx, skin_mats) in skeleton.skin_matrices.iter().enumerate() {
                 let offset = extracted.skin_matrices.len() as u32;
                 skin_offsets.push(offset);
                 for m in skin_mats {
                     extracted.skin_matrices.push(m.to_cols_array_2d());
                 }
+
+                if has_prev && skeleton.prev_skin_matrices[s_idx] != *skin_mats {
+                    let prev_offset = extracted.skin_matrices.len() as u32;
+                    prev_skin_offsets.push(prev_offset);
+                    for m in &skeleton.prev_skin_matrices[s_idx] {
+                        extracted.skin_matrices.push(m.to_cols_array_2d());
+                    }
+                } else {
+                    prev_skin_offsets.push(offset);
+                }
             }
+            skeleton.prev_skin_matrices = skeleton.skin_matrices.clone();
         }
+
+        let has_prev_models = model.prev_mesh_models.len() == model.meshes.len();
+        let mut cur_mesh_models = Vec::with_capacity(model.meshes.len());
 
         for i in 0..model.meshes.len() {
             let local_mesh_transform = model.mesh_transforms[i];
             let combined = global_transform.combine(&local_mesh_transform);
-            let skin_offset = model
-                .mesh_skins
-                .get(i)
-                .and_then(|s| *s)
+            let cur_model = combined.matrix().to_cols_array_2d();
+            let prev_model = if has_prev_models {
+                model.prev_mesh_models[i]
+            } else {
+                cur_model
+            };
+            cur_mesh_models.push(cur_model);
+
+            let skin_idx = model.mesh_skins.get(i).and_then(|s| *s);
+            let skin_offset = skin_idx
                 .and_then(|s_idx| skin_offsets.get(s_idx).copied())
+                .unwrap_or(u32::MAX);
+            let prev_skin_offset = skin_idx
+                .and_then(|s_idx| prev_skin_offsets.get(s_idx).copied())
                 .unwrap_or(u32::MAX);
 
             extracted.meshes.push(ExtractedMesh {
                 transform: combined,
+                prev_model,
                 mesh_id: model.meshes[i],
                 material_id: model.materials[i],
                 skin_offset,
+                prev_skin_offset,
                 pick_id,
             });
         }
+        model.prev_mesh_models = cur_mesh_models;
     }
 
     extracted
@@ -230,5 +257,92 @@ fn extract_cameras(ecs: &mut World, extracted: &mut Extracted) {
     )>() {
         let uniform = camera.build_uniform(&global.0);
         extracted.cameras.add(CameraType::D2, uniform);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::animation::{Skeleton, SkeletonNode, SkinData};
+    use crate::math::transform::Transform3d;
+    use crate::render::MeshId;
+    use crate::scene::d3::Model;
+    use glam::{Mat4, Quat, Vec3};
+    use std::collections::HashMap;
+
+    #[test]
+    fn test_extract_prev_model_and_skin_matrices() {
+        let mut ecs = World::new();
+
+        let mut gltf_to_node = HashMap::new();
+        gltf_to_node.insert(0, 0);
+        let skeleton = Skeleton::new(
+            vec![SkeletonNode {
+                name: "Root".to_string(),
+                gltf_node_index: 0,
+                parent: None,
+                default_translation: Vec3::ZERO,
+                default_rotation: Quat::IDENTITY,
+                default_scale: Vec3::ONE,
+            }],
+            vec![SkinData {
+                joints: vec![0],
+                inverse_bind_matrices: vec![Mat4::IDENTITY],
+                mesh_node: None,
+            }],
+            gltf_to_node,
+        );
+
+        let mut model = Model::empty();
+        model.meshes.push(MeshId(uuid::Uuid::new_v4()));
+        model.materials.push(None);
+        model.mesh_transforms.push(Transform3d::default());
+        model.mesh_skins.push(Some(0));
+        model.skeleton = Some(skeleton);
+
+        let entity = ecs.spawn((
+            model,
+            GlobalTransform(Mat4::from_translation(Vec3::new(1.0, 2.0, 3.0))),
+        ));
+
+        // Frame 0: prev_model == cur_model, prev_skin_offset == skin_offset
+        let frame0 = extract_render_objects(&mut ecs);
+        assert_eq!(frame0.meshes.len(), 1);
+        let m0 = frame0.meshes[0];
+        assert_eq!(m0.prev_model, m0.transform.matrix().to_cols_array_2d());
+        assert_eq!(m0.skin_offset, 0);
+        assert_eq!(m0.prev_skin_offset, 0);
+        assert_eq!(frame0.skin_matrices.len(), 1);
+
+        // Mutate transform and skeleton skin_matrices for Frame 1
+        let frame0_model_mat = m0.transform.matrix().to_cols_array_2d();
+        let moved_skin = Mat4::from_translation(Vec3::new(0.5, 0.0, 0.0));
+        {
+            let mut global = ecs.get::<&mut GlobalTransform>(entity).unwrap();
+            global.0 = Mat4::from_translation(Vec3::new(4.0, 5.0, 6.0));
+            let mut model = ecs.get::<&mut Model>(entity).unwrap();
+            model.skeleton.as_mut().unwrap().skin_matrices[0][0] = moved_skin;
+        }
+
+        // Frame 1: prev_model == frame0's model, cur transform == frame1's model,
+        // and skin_matrices contains both current and previous pose.
+        let frame1 = extract_render_objects(&mut ecs);
+        assert_eq!(frame1.meshes.len(), 1);
+        let m1 = frame1.meshes[0];
+        assert_eq!(m1.prev_model, frame0_model_mat);
+        assert_eq!(
+            m1.transform.matrix().to_cols_array_2d(),
+            Mat4::from_translation(Vec3::new(4.0, 5.0, 6.0)).to_cols_array_2d()
+        );
+        assert_ne!(m1.skin_offset, m1.prev_skin_offset);
+        assert_eq!(frame1.skin_matrices.len(), 2);
+        assert_eq!(
+            frame1.skin_matrices[m1.skin_offset as usize],
+            moved_skin.to_cols_array_2d()
+        );
+        assert_eq!(
+            frame1.skin_matrices[m1.prev_skin_offset as usize],
+            Mat4::IDENTITY.to_cols_array_2d()
+        );
     }
 }

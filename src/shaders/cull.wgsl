@@ -31,8 +31,8 @@ struct Instance {
     normal_2: vec4<f32>,
     material_idx: u32,
     skin_offset: u32,
-    _pad1: u32,
-    _pad2: u32,
+    prev_skin_offset: u32,
+    prev_model_idx: u32,
 }
 
 struct DrawIndexedIndirect {

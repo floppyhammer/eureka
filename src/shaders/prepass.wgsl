@@ -33,6 +33,9 @@ var s_sampler: sampler;
 @group(2) @binding(0)
 var<storage, read> skin_matrices: array<mat4x4<f32>>;
 
+@group(3) @binding(0)
+var<storage, read> prev_models: array<mat4x4<f32>>;
+
 struct VertexInput {
     @location(0) position: vec3<f32>,
     @location(1) tex_coords: vec2<f32>,
@@ -52,7 +55,7 @@ struct InstanceInput {
     @location(10) normal_matrix_1: vec4<f32>,
     @location(11) normal_matrix_2: vec4<f32>,
     @location(12) material_idx: u32,
-    @location(13) skin_offset: u32,
+    @location(13) skin_data: vec3<u32>,
 }
 
 struct VertexOutput {
@@ -85,13 +88,17 @@ fn vs_main(vertex: VertexInput, instance: InstanceInput) -> VertexOutput {
     var local_tangent = vertex.tangent;
     var local_bitangent = vertex.bitangent;
 
+    let skin_offset = instance.skin_data.x;
+    let prev_skin_offset = instance.skin_data.y;
+    let prev_model_idx = instance.skin_data.z;
+
     let total_weight = vertex.joint_weights.x + vertex.joint_weights.y + vertex.joint_weights.z + vertex.joint_weights.w;
-    if (instance.skin_offset != 0xFFFFFFFFu && total_weight > 0.0001) {
+    if (skin_offset != 0xFFFFFFFFu && total_weight > 0.0001) {
         let skin_mat =
-            skin_matrices[instance.skin_offset + vertex.joint_indices.x] * vertex.joint_weights.x +
-            skin_matrices[instance.skin_offset + vertex.joint_indices.y] * vertex.joint_weights.y +
-            skin_matrices[instance.skin_offset + vertex.joint_indices.z] * vertex.joint_weights.z +
-            skin_matrices[instance.skin_offset + vertex.joint_indices.w] * vertex.joint_weights.w;
+            skin_matrices[skin_offset + vertex.joint_indices.x] * vertex.joint_weights.x +
+            skin_matrices[skin_offset + vertex.joint_indices.y] * vertex.joint_weights.y +
+            skin_matrices[skin_offset + vertex.joint_indices.z] * vertex.joint_weights.z +
+            skin_matrices[skin_offset + vertex.joint_indices.w] * vertex.joint_weights.w;
         let skin_mat3 = mat3x3<f32>(skin_mat[0].xyz, skin_mat[1].xyz, skin_mat[2].xyz);
         local_pos = skin_mat * local_pos;
         local_normal = skin_mat3 * local_normal;
@@ -99,7 +106,18 @@ fn vs_main(vertex: VertexInput, instance: InstanceInput) -> VertexOutput {
         local_bitangent = skin_mat3 * local_bitangent;
     }
 
+    var prev_local_pos = vec4<f32>(vertex.position, 1.0);
+    if (prev_skin_offset != 0xFFFFFFFFu && total_weight > 0.0001) {
+        let prev_skin_mat =
+            skin_matrices[prev_skin_offset + vertex.joint_indices.x] * vertex.joint_weights.x +
+            skin_matrices[prev_skin_offset + vertex.joint_indices.y] * vertex.joint_weights.y +
+            skin_matrices[prev_skin_offset + vertex.joint_indices.z] * vertex.joint_weights.z +
+            skin_matrices[prev_skin_offset + vertex.joint_indices.w] * vertex.joint_weights.w;
+        prev_local_pos = prev_skin_mat * prev_local_pos;
+    }
+
     let world_pos = model_matrix * local_pos;
+    let prev_world_pos = prev_models[prev_model_idx] * prev_local_pos;
     let world_normal = normalize(normal_matrix * local_normal);
     let world_tangent = normalize(normal_matrix * local_tangent);
     let world_bitangent = normalize(normal_matrix * local_bitangent);
@@ -114,9 +132,9 @@ fn vs_main(vertex: VertexInput, instance: InstanceInput) -> VertexOutput {
     out.material_idx = instance.material_idx & 0xFFFFu;
     out.pick_id = instance.material_idx >> 16u;
 
-    // Velocity 计算：使用不带抖动的矩阵计算 NDC 差异
+    // Velocity 计算：使用不带抖动的矩阵以及上一帧的 Model / Skin 矩阵计算 NDC 差异
     out.cur_clip_pos = camera.unjittered_view_proj * world_pos;
-    out.prev_clip_pos = camera.prev_view_proj * world_pos;
+    out.prev_clip_pos = camera.prev_view_proj * prev_world_pos;
 
     return out;
 }

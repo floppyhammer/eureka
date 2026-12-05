@@ -233,6 +233,8 @@ pub struct Skeleton {
     pub gltf_to_node: HashMap<usize, usize>,
     /// Evaluated joint matrices per skin: `skin_matrices[skin_idx][joint_idx]`.
     pub skin_matrices: Vec<Vec<Mat4>>,
+    /// Previous rendered frame's joint matrices per skin (for velocity buffer).
+    pub prev_skin_matrices: Vec<Vec<Mat4>>,
 }
 
 impl Skeleton {
@@ -250,6 +252,7 @@ impl Skeleton {
             skins,
             gltf_to_node,
             skin_matrices,
+            prev_skin_matrices: Vec::new(),
         };
         skeleton.evaluate(None, 0.0);
         skeleton

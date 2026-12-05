@@ -70,10 +70,13 @@ impl Mesh {
 #[derive(Debug, Copy, Clone)]
 pub struct ExtractedMesh {
     pub(crate) transform: Transform3d,
+    pub(crate) prev_model: [[f32; 4]; 4],
     pub(crate) mesh_id: MeshId,
     pub(crate) material_id: Option<MaterialId>,
     /// Base index into `Extracted::skin_matrices`, or `u32::MAX` if unskinned.
     pub(crate) skin_offset: u32,
+    /// Base index into `Extracted::skin_matrices` for previous frame, or `u32::MAX` if unskinned.
+    pub(crate) prev_skin_offset: u32,
     /// 1-based index into `Extracted::pick_entity_bits` (0 = unpickable).
     pub(crate) pick_id: u32,
 }
@@ -85,7 +88,8 @@ pub(crate) struct InstanceRaw {
     normal: [[f32; 4]; 3],
     material_idx: u32,
     skin_offset: u32,
-    _pad: [u32; 2],
+    prev_skin_offset: u32,
+    prev_model_idx: u32,
 }
 
 pub(crate) struct Instance {
@@ -94,6 +98,8 @@ pub(crate) struct Instance {
     pub(crate) rotation: Quat,
     pub(crate) material_idx: u32,
     pub(crate) skin_offset: u32,
+    pub(crate) prev_skin_offset: u32,
+    pub(crate) prev_model_idx: u32,
     pub(crate) pick_id: u32,
 }
 
@@ -117,7 +123,8 @@ impl Instance {
             ],
             material_idx: packed_material_and_pick,
             skin_offset: self.skin_offset,
-            _pad: [0; 2],
+            prev_skin_offset: self.prev_skin_offset,
+            prev_model_idx: self.prev_model_idx,
         }
     }
 }
@@ -171,7 +178,7 @@ impl InstanceRaw {
                 wgpu::VertexAttribute {
                     offset: 116,
                     shader_location: 13,
-                    format: wgpu::VertexFormat::Uint32,
+                    format: wgpu::VertexFormat::Uint32x3,
                 },
             ],
         }

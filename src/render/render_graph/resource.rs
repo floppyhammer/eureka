@@ -462,6 +462,10 @@ pub mod standard_resources {
         ResourceId::new("skin_matrices_buffer")
     }
 
+    pub fn prev_models_buffer() -> BufferId {
+        ResourceId::new("prev_models_buffer")
+    }
+
     pub fn mesh_metadata_buffer() -> BufferId {
         ResourceId::new("mesh_metadata_buffer")
     }

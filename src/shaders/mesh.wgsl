@@ -117,7 +117,7 @@ struct InstanceInput {
     @location(11) normal_matrix_2: vec4<f32>,
 
     @location(12) material_idx: u32,
-    @location(13) skin_offset: u32,
+    @location(13) skin_data: vec3<u32>,
 }
 
 struct VertexOutput {
@@ -148,13 +148,14 @@ fn vs_main(vertex: VertexInput, instance: InstanceInput) -> VertexOutput {
     var local_tangent = vertex.tangent;
     var local_bitangent = vertex.bitangent;
 
+    let skin_offset = instance.skin_data.x;
     let total_weight = vertex.joint_weights.x + vertex.joint_weights.y + vertex.joint_weights.z + vertex.joint_weights.w;
-    if (instance.skin_offset != 0xFFFFFFFFu && total_weight > 0.0001) {
+    if (skin_offset != 0xFFFFFFFFu && total_weight > 0.0001) {
         let skin_mat =
-            skin_matrices[instance.skin_offset + vertex.joint_indices.x] * vertex.joint_weights.x +
-            skin_matrices[instance.skin_offset + vertex.joint_indices.y] * vertex.joint_weights.y +
-            skin_matrices[instance.skin_offset + vertex.joint_indices.z] * vertex.joint_weights.z +
-            skin_matrices[instance.skin_offset + vertex.joint_indices.w] * vertex.joint_weights.w;
+            skin_matrices[skin_offset + vertex.joint_indices.x] * vertex.joint_weights.x +
+            skin_matrices[skin_offset + vertex.joint_indices.y] * vertex.joint_weights.y +
+            skin_matrices[skin_offset + vertex.joint_indices.z] * vertex.joint_weights.z +
+            skin_matrices[skin_offset + vertex.joint_indices.w] * vertex.joint_weights.w;
         let skin_mat3 = mat3x3<f32>(skin_mat[0].xyz, skin_mat[1].xyz, skin_mat[2].xyz);
         local_pos = skin_mat * local_pos;
         local_normal = skin_mat3 * local_normal;

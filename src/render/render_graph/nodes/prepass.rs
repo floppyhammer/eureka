@@ -84,6 +84,14 @@ impl Node for PrePassNode {
                     wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
                 ),
             )
+            .input(
+                standard_resources::prev_models_buffer(),
+                ResourceSpec::buffer(
+                    (prepared.prev_models.len().max(1) * size_of::<[[f32; 4]; 4]>())
+                        as BufferAddress,
+                    wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                ),
+            )
             .output(
                 standard_resources::main_depth(),
                 ResourceSpec::Texture(TextureKey {
@@ -150,10 +158,11 @@ impl Node for PrePassNode {
             let camera_layout = context.backend.get_bind_group_layout("camera_bind_group_layout").unwrap().clone();
             let bindless_layout = context.backend.get_bind_group_layout("bindless_bind_group_layout").unwrap().clone();
             let skin_layout = context.backend.get_bind_group_layout("skin_bind_group_layout").unwrap().clone();
+            let prev_models_layout = context.backend.get_bind_group_layout("prev_models_bind_group_layout").unwrap().clone();
 
             let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("PrePass Pipeline Layout"),
-                bind_group_layouts: &[Some(&camera_layout), Some(&bindless_layout), Some(&skin_layout)],
+                bind_group_layouts: &[Some(&camera_layout), Some(&bindless_layout), Some(&skin_layout), Some(&prev_models_layout)],
                 immediate_size: 0,
             });
 
@@ -243,6 +252,18 @@ impl Node for PrePassNode {
         let materials_storage_buffer = context.buffer(&standard_resources::material_storage_buffer());
         let bindless_bg = context.get_bind_group("bindless_bind_group_layout", vec![materials_storage_buffer.id]).clone();
         let skin_bg = super::shared_mesh::get_skin_bind_group(context);
+        let prev_models_buffer = context.buffer(&standard_resources::prev_models_buffer());
+        let prev_models_layout = context.backend.get_bind_group_layout("prev_models_bind_group_layout").unwrap().clone();
+        let prev_models_bg = context.create_bind_group("prev_models_bind_group_layout", vec![prev_models_buffer.id], |ctx| {
+            ctx.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                layout: &prev_models_layout,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: prev_models_buffer.buffer.as_entire_binding(),
+                }],
+                label: Some("Prev Models Bind Group"),
+            })
+        });
 
         let mesh_allocator = context.backend.imported_mesh_allocator.read().unwrap();
         let visible_instances = context.buffer(&standard_resources::cull_visible_instance_buffer());
@@ -301,6 +322,7 @@ impl Node for PrePassNode {
                     render_pass.set_bind_group(0, &camera_bg, &[offset]);
                     render_pass.set_bind_group(1, &bindless_bg, &[]);
                     render_pass.set_bind_group(2, &skin_bg, &[]);
+                    render_pass.set_bind_group(3, &prev_models_bg, &[]);
                     render_pass.set_vertex_buffer(0, mesh_allocator.vertex_buffer.slice(..));
                     render_pass.set_vertex_buffer(1, visible_instances.buffer.slice(..));
                     render_pass.set_index_buffer(mesh_allocator.index_buffer.slice(..), wgpu::IndexFormat::Uint32);

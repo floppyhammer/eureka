@@ -66,6 +66,8 @@ pub struct Model {
     pub materials: Vec<Option<MaterialId>>,
     pub mesh_transforms: Vec<Transform3d>,
     pub mesh_skins: Vec<Option<usize>>,
+    /// Previous rendered frame's world model matrices per submesh (for velocity buffer).
+    pub prev_mesh_models: Vec<[[f32; 4]; 4]>,
     pub aabb: Aabb,
     pub skeleton: Option<Skeleton>,
     pub animations: Vec<SkeletalAnimationClip>,
@@ -83,6 +85,7 @@ impl Model {
             materials: Vec::new(),
             mesh_transforms: Vec::new(),
             mesh_skins: Vec::new(),
+            prev_mesh_models: Vec::new(),
             aabb: Aabb::default(),
             skeleton: None,
             animations: Vec::new(),

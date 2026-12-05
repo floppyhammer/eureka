@@ -29,7 +29,7 @@ struct InstanceInput {
     @location(11) normal_matrix_2: vec4<f32>,
 
     @location(12) material_idx: u32,
-    @location(13) skin_offset: u32,
+    @location(13) skin_data: vec3<u32>,
 }
 
 struct VertexOutput {
@@ -45,13 +45,14 @@ fn vs_main(model: VertexInput, instance: InstanceInput) -> VertexOutput {
         instance.model_matrix_3);
 
     var local_pos = vec4<f32>(model.position, 1.0);
+    let skin_offset = instance.skin_data.x;
     let total_weight = model.joint_weights.x + model.joint_weights.y + model.joint_weights.z + model.joint_weights.w;
-    if (instance.skin_offset != 0xFFFFFFFFu && total_weight > 0.0001) {
+    if (skin_offset != 0xFFFFFFFFu && total_weight > 0.0001) {
         let skin_mat =
-            skin_matrices[instance.skin_offset + model.joint_indices.x] * model.joint_weights.x +
-            skin_matrices[instance.skin_offset + model.joint_indices.y] * model.joint_weights.y +
-            skin_matrices[instance.skin_offset + model.joint_indices.z] * model.joint_weights.z +
-            skin_matrices[instance.skin_offset + model.joint_indices.w] * model.joint_weights.w;
+            skin_matrices[skin_offset + model.joint_indices.x] * model.joint_weights.x +
+            skin_matrices[skin_offset + model.joint_indices.y] * model.joint_weights.y +
+            skin_matrices[skin_offset + model.joint_indices.z] * model.joint_weights.z +
+            skin_matrices[skin_offset + model.joint_indices.w] * model.joint_weights.w;
         local_pos = skin_mat * local_pos;
     }
 

@@ -28,6 +28,7 @@ pub struct PreparedFrame {
     // ---------------------------
     // Opaque Mesh instances (GPU Culling Path) -------------------
     pub(crate) all_instances: Vec<InstanceRaw>,
+    pub(crate) prev_models: Vec<[[f32; 4]; 4]>,
     pub(crate) mesh_id_to_index: HashMap<MeshId, u32>,
     pub(crate) draw_counts: Vec<u32>,
     pub(crate) mesh_infos: Vec<MeshInstanceInfo>,
@@ -608,6 +609,7 @@ impl RenderBackend {
         // 1. Prepare Opaque Instances (GPU Culling Path)
         let (
             all_instances,
+            prev_models,
             mesh_id_to_index,
             draw_counts,
             mesh_infos,
@@ -619,6 +621,7 @@ impl RenderBackend {
             self.prepare_instances(&opaque_meshes, &mesh_cache, &material_index_map)
         } else {
             (
+                vec![],
                 vec![],
                 Default::default(),
                 vec![],
@@ -687,6 +690,8 @@ impl RenderBackend {
                     rotation: mesh.transform.rotation,
                     material_idx,
                     skin_offset: mesh.skin_offset,
+                    prev_skin_offset: mesh.prev_skin_offset,
+                    prev_model_idx: 0,
                     pick_id: mesh.pick_id,
                 }
                 .to_raw();
@@ -745,6 +750,7 @@ impl RenderBackend {
             transparent_meshes,
             bvh: opaque_bvh,
             all_instances,
+            prev_models,
             mesh_id_to_index,
             draw_counts,
             mesh_infos,
@@ -849,6 +855,7 @@ impl RenderBackend {
         material_index_map: &HashMap<MaterialId, u32>,
     ) -> (
         Vec<InstanceRaw>,
+        Vec<[[f32; 4]; 4]>,
         HashMap<MeshId, u32>,
         Vec<u32>,
         Vec<MeshInstanceInfo>,
@@ -859,6 +866,7 @@ impl RenderBackend {
     ) {
         // 把同一网格的实例放到一起
         let mut grouped_instances: HashMap<MeshId, Vec<InstanceRaw>> = HashMap::new();
+        let mut prev_models: Vec<[[f32; 4]; 4]> = Vec::with_capacity(extracted_meshes.len());
 
         for mesh in extracted_meshes {
             let material_idx = mesh
@@ -867,6 +875,9 @@ impl RenderBackend {
                 .cloned()
                 .unwrap_or(0);
 
+            let prev_model_idx = prev_models.len() as u32;
+            prev_models.push(mesh.prev_model);
+
             grouped_instances.entry(mesh.mesh_id).or_default().push(
                 Instance {
                     position: mesh.transform.position,
@@ -874,6 +885,8 @@ impl RenderBackend {
                     rotation: mesh.transform.rotation,
                     material_idx,
                     skin_offset: mesh.skin_offset,
+                    prev_skin_offset: mesh.prev_skin_offset,
+                    prev_model_idx,
                     pick_id: mesh.pick_id,
                 }
                 .to_raw(),
@@ -943,6 +956,7 @@ impl RenderBackend {
 
         (
             all_instances,
+            prev_models,
             mesh_id_to_index,
             draw_counts,
             mesh_infos,
@@ -1016,6 +1030,25 @@ impl RenderBackend {
                 });
 
         self.add_bind_group_layout("skin_bind_group_layout", skin_bind_group_layout);
+
+        let prev_models_bind_group_layout =
+            render_context
+                .device
+                .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                    entries: &[wgpu::BindGroupLayoutEntry {
+                        binding: 0,
+                        visibility: wgpu::ShaderStages::VERTEX,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Storage { read_only: true },
+                            has_dynamic_offset: false,
+                            min_binding_size: None,
+                        },
+                        count: None,
+                    }],
+                    label: Some("prev models bind group layout"),
+                });
+
+        self.add_bind_group_layout("prev_models_bind_group_layout", prev_models_bind_group_layout);
     }
 
     // 固定资源存取
