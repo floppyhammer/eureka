@@ -65,8 +65,8 @@ fn vs_main_grid(@builtin(vertex_index) in_vertex_index: u32) -> GridOutput {
 
     return GridOutput(
         vec4<f32>(u, v, 0.0, 1.0),
-        unproject_point(u, v, 0.0),
         unproject_point(u, v, 1.0),
+        unproject_point(u, v, 0.001),
     );
 }
 

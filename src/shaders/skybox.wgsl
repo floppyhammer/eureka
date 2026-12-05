@@ -22,8 +22,9 @@ fn vs_main(model: VertexInput) -> VertexOutput {
     modified_view[3][2] = 0.0;
 
     // 天空盒也应该跟随抖动，这样 TAA 才能对其进行去抖
+    // Reverse-Z: 远平面深度为 0.0
     let pos = camera.proj * modified_view * vec4<f32>(model.position, 1.0);
-    out.clip_position = pos.xyww;
+    out.clip_position = vec4<f32>(pos.xy, 0.0, pos.w);
     out.tex_coords = model.position;
 
     return out;

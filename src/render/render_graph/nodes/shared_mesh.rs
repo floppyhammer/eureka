@@ -370,7 +370,7 @@ pub fn get_mesh_bind_groups(
     };
 
     let shadow_sampler = context.get_sampler(SamplerKey {
-        compare: Some(wgpu::CompareFunction::LessEqual),
+        compare: Some(wgpu::CompareFunction::GreaterEqual),
         ..Default::default()
     });
     let skybox_sampler = context.get_sampler(SamplerKey::default());

@@ -196,6 +196,25 @@ impl Node for ShadowNode {
 
             // 必须使用未抖动的主相机 view 和 proj
             let inv_view_proj_mat = Mat4::from_cols_array_2d(&camera_uniform.inv_unjittered_view_proj);
+            let inv_unjittered_proj = Mat4::from_cols_array_2d(&camera_uniform.unjittered_proj).inverse();
+            let actual_near = -inv_unjittered_proj.project_point3(Vec3::new(0.0, 0.0, 1.0)).z;
+            let camera_pos = Vec3::new(
+                camera_uniform.view_position[0],
+                camera_uniform.view_position[1],
+                camera_uniform.view_position[2],
+            );
+
+            // Reverse-Z + Infinite Far: z_ndc = 1.0 is the near plane; unprojecting z_ndc = 0.0 would divide by 0.
+            let near_ndc_corners = [
+                Vec3::new(-1.0, 1.0, 1.0),
+                Vec3::new(1.0, 1.0, 1.0),
+                Vec3::new(1.0, -1.0, 1.0),
+                Vec3::new(-1.0, -1.0, 1.0),
+            ];
+            let mut near_world_corners = [Vec3::ZERO; 4];
+            for j in 0..4 {
+                near_world_corners[j] = inv_view_proj_mat.project_point3(near_ndc_corners[j]);
+            }
 
             let mut shadow_camera_uniforms = Vec::new();
             let mut cascade_uniform = CascadeUniform::default();
@@ -205,29 +224,11 @@ impl Node for ShadowNode {
                 let split_near = cascade_splits[i];
                 let split_far = cascade_splits[i + 1];
 
-                // WGPU NDC 空间 Z 是 0.0 到 1.0
-                let corners = [
-                    Vec3::new(-1.0, 1.0, 0.0),
-                    Vec3::new(1.0, 1.0, 0.0),
-                    Vec3::new(1.0, -1.0, 0.0),
-                    Vec3::new(-1.0, -1.0, 0.0),
-                    Vec3::new(-1.0, 1.0, 1.0),
-                    Vec3::new(1.0, 1.0, 1.0),
-                    Vec3::new(1.0, -1.0, 1.0),
-                    Vec3::new(-1.0, -1.0, 1.0),
-                ];
-
                 let mut world_corners = [Vec3::ZERO; 8];
-                for j in 0..8 {
-                    let pt = inv_view_proj_mat.project_point3(corners[j]);
-                    world_corners[j] = pt;
-                }
-
-                // 修正级联裁剪：根据分割距离重新计算世界坐标
                 for j in 0..4 {
-                    let dir = world_corners[j + 4] - world_corners[j];
-                    world_corners[j + 4] = world_corners[j] + dir * (split_far / far);
-                    world_corners[j] = world_corners[j] + dir * (split_near / far);
+                    let ray = near_world_corners[j] - camera_pos;
+                    world_corners[j] = camera_pos + ray * (split_near / actual_near);
+                    world_corners[j + 4] = camera_pos + ray * (split_far / actual_near);
                 }
 
                 // 稳定化级联：计算包围球中心
@@ -255,9 +256,9 @@ impl Node for ShadowNode {
                 let light_view =
                     Mat4::look_at_rh(center - light_dir * radius * 2.0, center, light_up);
 
-                // glam::Mat4::orthographic_rh maps Z to [0, 1]
+                // Reverse-Z: swap near and far so 0.0 -> 1.0 and radius * 4.0 -> 0.0
                 let light_proj =
-                    Mat4::orthographic_rh(-radius, radius, -radius, radius, 0.0, radius * 4.0);
+                    Mat4::orthographic_rh(-radius, radius, -radius, radius, radius * 4.0, 0.0);
                 let view_proj = light_proj * light_view;
 
                 shadow_camera_uniforms.push(CameraUniform {
@@ -454,7 +455,7 @@ impl Node for ShadowNode {
                     depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                         view: &cascade_view.0,
                         depth_ops: Some(wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(1.0),
+                            load: wgpu::LoadOp::Clear(0.0),
                             store: wgpu::StoreOp::Store,
                         }),
                         stencil_ops: None,
@@ -524,7 +525,7 @@ impl Node for ShadowNode {
                                 wgpu::RenderPassDepthStencilAttachment {
                                     view: &psm_face_view.0,
                                     depth_ops: Some(wgpu::Operations {
-                                        load: wgpu::LoadOp::Clear(1.0),
+                                        load: wgpu::LoadOp::Clear(0.0),
                                         store: wgpu::StoreOp::Store,
                                     }),
                                     stencil_ops: None,
@@ -560,7 +561,7 @@ impl Node for ShadowNode {
     }
 }
 
-fn wgpu_perspective(near: f32, far: f32) -> Mat4 {
-    // glam::Mat4::perspective_rh maps Z to [0, 1]
-    Mat4::perspective_rh(90.0f32.to_radians(), 1.0f32, near, far)
+fn wgpu_perspective(near: f32, _far: f32) -> Mat4 {
+    // Reverse-Z + Infinite Far: maps near -> 1.0, inf -> 0.0
+    Mat4::perspective_infinite_reverse_rh(90.0f32.to_radians(), 1.0f32, near)
 }

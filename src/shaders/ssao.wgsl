@@ -34,11 +34,16 @@ fn vs_main(@builtin(vertex_index) in_vertex_index: u32) -> VertexOutput {
 }
 
 fn get_view_pos(uv: vec2<f32>) -> vec3<f32> {
+    let depth = textureSampleLevel(t_depth, s_normal, uv, 0);
+    // Reverse-Z + Infinite Far: depth == 0.0 represents sky/infinite far (w_view == 0.0).
+    if (depth <= 0.0001) {
+        return vec3<f32>(0.0, 0.0, -1e6);
+    }
     // Correctly map UV to NDC space: Y must be flipped (UV 0 is top, NDC 1 is top)
     let clip_pos = vec4<f32>(
         uv.x * 2.0 - 1.0,
         (1.0 - uv.y) * 2.0 - 1.0,
-        textureSampleLevel(t_depth, s_normal, uv, 0),
+        depth,
         1.0
     );
     // 深度缓冲是带抖动的，所以用带抖动的逆矩阵
@@ -48,6 +53,11 @@ fn get_view_pos(uv: vec2<f32>) -> vec3<f32> {
 
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) f32 {
+    let depth = textureSampleLevel(t_depth, s_normal, in.uv, 0);
+    if (depth <= 0.0001) {
+        return 1.0;
+    }
+
     let screen_size = vec2<f32>(textureDimensions(t_normal));
     let noise_scale = screen_size / 4.0; // Noise texture is 4x4
 

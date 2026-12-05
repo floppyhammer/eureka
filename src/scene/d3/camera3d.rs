@@ -44,7 +44,7 @@ impl Camera3dComponent {
 
         let view_mat = self.calc_view_matrix(global_transform);
         let aspect_ratio = self.viewport_size.x as f32 / self.viewport_size.y as f32;
-        let unjittered_proj = Mat4::perspective_rh(self.fov, aspect_ratio, self.near, self.far);
+        let unjittered_proj = Mat4::perspective_infinite_reverse_rh(self.fov, aspect_ratio, self.near);
         let mut proj_mat = unjittered_proj;
 
         let has_taa = matches!(
@@ -105,7 +105,7 @@ impl Camera3dComponent {
     pub fn update_after_extract(&mut self, global_transform: &Mat4) {
         let view_mat = self.calc_view_matrix(global_transform);
         let aspect_ratio = self.viewport_size.x as f32 / self.viewport_size.y as f32;
-        let proj_mat = Mat4::perspective_rh(self.fov, aspect_ratio, self.near, self.far);
+        let proj_mat = Mat4::perspective_infinite_reverse_rh(self.fov, aspect_ratio, self.near);
         self.prev_view_proj = proj_mat * view_mat;
     }
 

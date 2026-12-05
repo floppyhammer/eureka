@@ -255,7 +255,7 @@ impl Node for VolumetricNode {
         let volumetric_tex = context.texture(&standard_resources::volumetric_lighting_texture());
 
         let shadow_sampler = context.get_sampler(SamplerKey {
-            compare: Some(wgpu::CompareFunction::LessEqual),
+            compare: Some(wgpu::CompareFunction::GreaterEqual),
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()

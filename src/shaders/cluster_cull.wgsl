@@ -65,15 +65,14 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
         let min_p_screen = vec2<f32>(g_id.xy) * tile_size;
         let max_p_screen = vec2<f32>(g_id.xy + 1u) * tile_size;
 
-        let p0 = screen_to_view(vec4<f32>(min_p_screen, 0.0, 1.0));
-        let p1 = screen_to_view(vec4<f32>(max_p_screen, 0.0, 1.0));
-        let p2 = screen_to_view(vec4<f32>(min_p_screen, 1.0, 1.0));
-        let p3 = screen_to_view(vec4<f32>(max_p_screen, 1.0, 1.0));
+        // Reverse-Z + Infinite Far: unproject at z_ndc = 1.0 (near plane) to avoid w == 0.0 at z = 0.0
+        let p0 = screen_to_view(vec4<f32>(min_p_screen, 1.0, 1.0));
+        let p1 = screen_to_view(vec4<f32>(max_p_screen, 1.0, 1.0));
 
-        let min_v = min(min(p0.xy * (p0_z / p0.z), p1.xy * (p0_z / p1.z)), min(p2.xy * (p0_z / p2.z), p3.xy * (p0_z / p3.z)));
-        let max_v = max(max(p0.xy * (p0_z / p0.z), p1.xy * (p0_z / p1.z)), max(p2.xy * (p0_z / p2.z), p3.xy * (p0_z / p3.z)));
-        let min_v2 = min(min(p0.xy * (p1_z / p0.z), p1.xy * (p1_z / p1.z)), min(p2.xy * (p1_z / p2.z), p3.xy * (p1_z / p3.z)));
-        let max_v2 = max(max(p0.xy * (p1_z / p0.z), p1.xy * (p1_z / p1.z)), max(p2.xy * (p1_z / p1.z), p3.xy * (p1_z / p3.z)));
+        let min_v = min(p0.xy * (p0_z / p0.z), p1.xy * (p0_z / p1.z));
+        let max_v = max(p0.xy * (p0_z / p0.z), p1.xy * (p0_z / p1.z));
+        let min_v2 = min(p0.xy * (p1_z / p0.z), p1.xy * (p1_z / p1.z));
+        let max_v2 = max(p0.xy * (p1_z / p0.z), p1.xy * (p1_z / p1.z));
 
         let cluster_min = vec3<f32>(min(min_v, min_v2), min(p0_z, p1_z));
         let cluster_max = vec3<f32>(max(max_v, max_v2), max(p0_z, p1_z));

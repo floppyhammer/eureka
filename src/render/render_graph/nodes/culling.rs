@@ -163,7 +163,7 @@ impl Node for CullingNode {
             screen_width,
             screen_height,
             max_mip_level,
-            depth_mode: 0, // Standard Depth
+            depth_mode: 1, // Reverse-Z
             use_hiz,
             _pad0: 0,
             _pad1: 0,

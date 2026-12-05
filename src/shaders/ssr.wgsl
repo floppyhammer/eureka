@@ -89,9 +89,9 @@ fn ray_march(
             return vec2<f32>(-1.0, 0.0);
         }
         
-        // 采样场景深度
+        // 采样场景深度 (Reverse-Z: 0.0 为无限远/天空盒)
         let scene_depth = textureSampleLevel(t_depth, s_nearest, uv, 0);
-        if (scene_depth >= 0.9999) {
+        if (scene_depth <= 0.0001) {
             continue;
         }
 
@@ -125,6 +125,10 @@ fn ray_march(
                 }
 
                 let mid_depth = textureSampleLevel(t_depth, s_nearest, refine_uv, 0);
+                if (mid_depth <= 0.0001) {
+                    refine_origin = mid_pos;
+                    continue;
+                }
                 let mid_scene_z = ndc_depth_to_view_z(mid_depth);
 
                 if (mid_scene_z - mid_pos.z < 0.0) {
@@ -153,7 +157,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 
     let depth = textureSampleLevel(t_depth, s_nearest, in.uv, 0);
 
-    if (depth >= 1.0 || depth <= 0.0) {
+    if (depth <= 0.0001 || depth >= 1.0) {
         return vec4<f32>(0.0);
     }
     

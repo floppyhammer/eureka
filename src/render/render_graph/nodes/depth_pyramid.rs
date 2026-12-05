@@ -280,7 +280,7 @@ impl Node for DepthPyramidNode {
             let params = DownsampleParams {
                 src_width,
                 src_height,
-                depth_mode: 0, // Standard Depth
+                depth_mode: 1, // Reverse-Z
                 _pad: 0,
             };
             queue.write_buffer(params_buffer, 0, bytemuck::cast_slice(&[params]));

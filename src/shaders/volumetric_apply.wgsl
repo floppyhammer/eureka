@@ -49,9 +49,13 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let depth = textureLoad(t_main_depth, vec2<i32>(in.clip_position.xy), 0);
 
     // 关键修正：深度缓冲是带抖动的，所以还原到 View 空间时要用带抖动的逆矩阵
-    let clip_pos = vec4<f32>(in.tex_coords.x * 2.0 - 1.0, (1.0 - in.tex_coords.y) * 2.0 - 1.0, depth, 1.0);
-    let view_pos = camera.inv_proj * clip_pos;
-    let view_z = -view_pos.z / view_pos.w;
+    // Reverse-Z + Infinite Far: depth <= 0.0001 为远平面/天空，避免 w == 0 除零
+    var view_z = config.z_far;
+    if (depth > 0.0001) {
+        let clip_pos = vec4<f32>(in.tex_coords.x * 2.0 - 1.0, (1.0 - in.tex_coords.y) * 2.0 - 1.0, depth, 1.0);
+        let view_pos = camera.inv_proj * clip_pos;
+        view_z = -view_pos.z / view_pos.w;
+    }
 
     // 计算采样 3D 纹理的 W 坐标
     let slice = log2(max(view_z, config.z_near) / config.z_near) / log2(config.z_far / config.z_near);

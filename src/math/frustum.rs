@@ -10,6 +10,13 @@ pub struct Plane {
 impl Plane {
     pub fn new(normal: Vec3, d: f32) -> Self {
         let length = normal.length();
+        if length <= 1e-6 {
+            // Infinite far plane in Reverse-Z has zero normal; treat as always-pass half-space.
+            return Self {
+                normal: Vec3::ZERO,
+                d: if d >= 0.0 { 1.0 } else { -1.0 },
+            };
+        }
         Self {
             normal: normal / length,
             d: d / length,

@@ -351,15 +351,14 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         let dist_vec = abs(light_vec);
         let dist_along_axis = max(dist_vec.x, max(dist_vec.y, dist_vec.z));
         let near = light.shadow_near;
-        let far = light.shadow_far;
-        let shadow_z = (far / (far - near)) - ((far * near) / (far - near)) / dist_along_axis;
+        let shadow_z = near / dist_along_axis;
         let final_shadow_z = clamp(shadow_z, 0.0, 1.0);
         let light_to_frag = (in.world_position.xyz - light.position) * vec3<f32>(1.0, 1.0, -1.0);
 
         // Only calculate shadows for the first N lights that have shadow slots
         var shadow_factor = 1.0;
         if (light_idx < 4u) {
-            shadow_factor = textureSampleCompare(t_point_shadow, s_shadow, light_to_frag, i32(light_idx), final_shadow_z - bias);
+            shadow_factor = textureSampleCompare(t_point_shadow, s_shadow, light_to_frag, i32(light_idx), final_shadow_z + bias);
         }
 
         // Cook-Torrance BRDF
@@ -414,7 +413,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
             for (var y: f32 = -1.0; y <= 1.0; y += 1.0) {
                 for (var x: f32 = -1.0; x <= 1.0; x += 1.0) {
                     let offset = vec2<f32>(x, y) * texel_size;
-                    shadow_sum += textureSampleCompare(t_shadow_cascade, s_shadow, shadow_uv + offset, i32(cascade_index), shadow_pos.z - bias);
+                    shadow_sum += textureSampleCompare(t_shadow_cascade, s_shadow, shadow_uv + offset, i32(cascade_index), shadow_pos.z + bias);
                 }
             }
             shadow_factor = shadow_sum / 9.0;

@@ -146,7 +146,7 @@ impl Node for MeshNode {
                     depth_stencil: Some(wgpu::DepthStencilState {
                         format: Texture::DEPTH_FORMAT,
                         depth_write_enabled: Some(false), // 核心优化：利用 Pre-Pass 的深度，不再写入
-                        depth_compare: Some(wgpu::CompareFunction::LessEqual),
+                        depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
                         stencil: wgpu::StencilState::default(),
                         bias: wgpu::DepthBiasState::default(),
                     }),

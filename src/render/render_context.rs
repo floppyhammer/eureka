@@ -87,6 +87,36 @@ pub fn create_render_pipeline_with_entry(
     vs_entry: &str,
     fs_entry: &str,
 ) -> wgpu::RenderPipeline {
+    create_render_pipeline_with_depth_compare(
+        device,
+        layout,
+        color_format,
+        depth_format,
+        vertex_layouts,
+        shader,
+        label,
+        transparency,
+        cull_mode,
+        vs_entry,
+        fs_entry,
+        wgpu::CompareFunction::GreaterEqual,
+    )
+}
+
+pub fn create_render_pipeline_with_depth_compare(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    color_format: Option<wgpu::TextureFormat>,
+    depth_format: Option<wgpu::TextureFormat>,
+    vertex_layouts: &[Option<wgpu::VertexBufferLayout<'_>>],
+    shader: wgpu::ShaderModuleDescriptor,
+    label: &str,
+    transparency: bool,
+    cull_mode: Option<wgpu::Face>,
+    vs_entry: &str,
+    fs_entry: &str,
+    depth_compare: wgpu::CompareFunction,
+) -> wgpu::RenderPipeline {
     let shader = device.create_shader_module(shader);
 
     // 1. 先准备好混合状态
@@ -149,7 +179,7 @@ pub fn create_render_pipeline_with_entry(
         depth_stencil: depth_format.map(|format| wgpu::DepthStencilState {
             format,
             depth_write_enabled: Some(!transparency),
-            depth_compare: Some(wgpu::CompareFunction::LessEqual),
+            depth_compare: Some(depth_compare),
             stencil: wgpu::StencilState::default(),
             bias: wgpu::DepthBiasState::default(),
         }),

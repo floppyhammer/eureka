@@ -73,6 +73,7 @@ fn ray_march(origin: vec3<f32>, direction: vec3<f32>, noise: f32) -> vec2<f32> {
         if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { return vec2<f32>(-1.0); }
 
         let scene_depth = textureSampleLevel(t_depth, s_nearest, uv, 0);
+        if (scene_depth <= 0.0001) { continue; }
         let scene_view_z = ndc_depth_to_view_z(scene_depth);
         let delta = scene_view_z - current_pos.z;
 
@@ -89,7 +90,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     if (camera.ssgi_enabled == 0u) { return vec4<f32>(0.0); }
 
     let depth = textureSampleLevel(t_depth, s_nearest, in.uv, 0);
-    if (depth >= 1.0) { return vec4<f32>(0.0); }
+    if (depth <= 0.0001) { return vec4<f32>(0.0); }
 
     let nr_sample = textureSampleLevel(t_normal_roughness, s_nearest, in.uv, 0);
     let view_normal = normalize(nr_sample.xyz * 2.0 - 1.0);

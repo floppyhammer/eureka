@@ -69,9 +69,8 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         let coord = vec2<i32>(i32(uv.x * f32(dims.x)), i32(uv.y * f32(dims.y)));
         let clampedCoord = vec2<i32>(min(coord.x, i32(dims.x) - 1), min(coord.y, i32(dims.y) - 1));
         let depth = textureLoad(t_main_depth, clampedCoord, 0);
-        // Standard depth: already in [0, 1] range (0=near, 1=far)
-        // Invert for visualization: near=white, far=black (more intuitive)
-        let depthColor = 1.0 - depth;
+        // Reverse-Z: already in [0, 1] range with 1=near (white), 0=far (black)
+        let depthColor = depth;
         return vec4<f32>(depthColor, depthColor, depthColor, 1.0);
     }
 

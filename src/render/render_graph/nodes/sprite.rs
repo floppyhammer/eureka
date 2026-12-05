@@ -1,5 +1,5 @@
 use crate::render::camera::CameraUniform;
-use crate::render::create_render_pipeline;
+use crate::render::create_render_pipeline_with_depth_compare;
 use crate::render::render_backend::PreparedFrame;
 use crate::render::render_graph::{standard_resources, FrameContext, Node, PooledBuffer};
 use crate::render::sprite::ExtractedSprite2d;
@@ -132,7 +132,7 @@ impl Node for SpriteNode {
                 source: wgpu::ShaderSource::Wgsl(source.into()),
             };
 
-            self.pipeline = Some(create_render_pipeline(
+            self.pipeline = Some(create_render_pipeline_with_depth_compare(
                 device,
                 &pipeline_layout,
                 Some(context.render_context.surface_config.format),
@@ -142,6 +142,9 @@ impl Node for SpriteNode {
                 "sprite bindless",
                 true,
                 None,
+                "vs_main",
+                "fs_main",
+                wgpu::CompareFunction::LessEqual,
             ));
         }
 
