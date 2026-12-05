@@ -130,24 +130,7 @@ impl RenderGraphBuilder {
             "transparent_mesh".to_string()
         };
 
-        // 4.1 TAA 节点
-        let has_taa = matches!(
-            self.config.aa_mode,
-            AntiAliasingMode::Taa | AntiAliasingMode::TaaAndFxaa
-        );
-        if has_taa {
-            let next_color = standard_resources::taa_output();
-            graph.add_node(
-                "taa",
-                TaaNode::with_slots(current_color.clone(), next_color.clone()),
-            );
-            graph.add_node_edge("prepass", "taa");
-            graph.add_node_edge(&last_stage, "taa");
-            current_color = next_color;
-            last_stage = "taa".to_string();
-        }
-
-        // 4.2 SSGI & SSR 节点
+        // 4.1 SSGI & SSR 节点（在 TAA 之前执行，使间接光与主颜色共享同一帧投影空间，并由 TAA 统一抗锯齿与稳定高曲率反射）
         if self.config.ssgi.enabled {
             graph.add_node(
                 "ssgi",
@@ -185,6 +168,23 @@ impl RenderGraphBuilder {
             }
             current_color = next_color;
             last_stage = "indirect_apply".to_string();
+        }
+
+        // 4.2 TAA 节点
+        let has_taa = matches!(
+            self.config.aa_mode,
+            AntiAliasingMode::Taa | AntiAliasingMode::TaaAndFxaa
+        );
+        if has_taa {
+            let next_color = standard_resources::taa_output();
+            graph.add_node(
+                "taa",
+                TaaNode::with_slots(current_color.clone(), next_color.clone()),
+            );
+            graph.add_node_edge("prepass", "taa");
+            graph.add_node_edge(&last_stage, "taa");
+            current_color = next_color;
+            last_stage = "taa".to_string();
         }
 
         // 4.3 Bloom 节点

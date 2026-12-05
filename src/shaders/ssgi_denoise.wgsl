@@ -52,8 +52,8 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     var m2 = vec3<f32>(0.0);
     var weight_sum = 0.0;
 
-    for (var dy = -1; dy <= 1; dy++) {
-        for (var dx = -1; dx <= 1; dx++) {
+    for (var dy = -2; dy <= 2; dy++) {
+        for (var dx = -2; dx <= 2; dx++) {
             let uv_n = clamp(
                 in.uv + vec2<f32>(f32(dx), f32(dy)) * inv_tex_size,
                 vec2<f32>(0.0),
@@ -71,7 +71,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
             );
 
             let dist_sq = f32(dx * dx + dy * dy);
-            let w_spatial = exp(-dist_sq * 0.5);
+            let w_spatial = exp(-dist_sq * 0.25);
 
             let rel_z_diff = abs(n_abs_z - center_abs_z) / max(center_abs_z, 0.1);
             let w_depth = exp(-rel_z_diff * 20.0);
@@ -91,31 +91,63 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let mean_sq = select(center_raw * center_raw, m2 / weight_sum, weight_sum > 1e-5);
     let std_dev = sqrt(max(vec3<f32>(0.0), mean_sq - spatial_mean * spatial_mean));
 
-    // 2. 基于 Motion Vector 的时域复用 (Temporal Reprojection & Disocclusion Rejection)
-    let velocity = textureSampleLevel(t_velocity, s_linear, in.uv, 0.0).xy;
-    let prev_uv = in.uv - velocity;
-
     var final_gi = spatial_mean;
-    let in_bounds = prev_uv.x >= 0.0 && prev_uv.x <= 1.0 && prev_uv.y >= 0.0 && prev_uv.y <= 1.0;
 
-    if (in_bounds) {
-        let history = textureSampleLevel(t_ssgi_history, s_linear, prev_uv, 0.0);
-        let history_gi = history.rgb;
-        let history_abs_z = history.a;
+    // 当开启 TAA 时，后续 TaaNode 会基于紧凑邻域夹紧完成时域稳定，此处仅做空间边缘保留降噪，
+    // 彻底避免动态/旋转物体（无逐物体运动矢量）在 ssgi_history 中产生鬼影；
+    // 仅在未开启 TAA 时保留极轻量的时域平滑。
+    if (camera.taa_enabled == 0u) {
+        let velocity = textureSampleLevel(t_velocity, s_nearest, in.uv, 0.0).xy;
+        let prev_uv = in.uv - velocity;
+        let in_bounds = prev_uv.x >= 0.0 && prev_uv.x <= 1.0 && prev_uv.y >= 0.0 && prev_uv.y <= 1.0;
 
-        if (history_abs_z > 0.0001) {
-            let z_diff = abs(history_abs_z - center_abs_z) / max(center_abs_z, 0.1);
-            // 深度突变时提高当前帧权重以抑制遮挡解除导致的拖影
-            let disocclusion = smoothstep(0.05, 0.18, z_diff);
-            let alpha = mix(0.08, 1.0, disocclusion);
+        if (in_bounds) {
+            let hist_pos = prev_uv * tex_size - 0.5;
+            let base_coord = vec2<i32>(floor(hist_pos));
+            let frac = fract(hist_pos);
+            let max_coord = vec2<i32>(tex_size) - 1;
 
-            // 方差引导的邻域约束 (Variance-Guided Neighborhood Clamping)
-            let gamma = 2.0;
-            let min_gi = max(spatial_mean - gamma * std_dev, vec3<f32>(0.0));
-            let max_gi = spatial_mean + gamma * std_dev;
-            let clamped_history = clamp(history_gi, min_gi, max_gi);
+            var hist_sum = vec3<f32>(0.0);
+            var hist_w_sum = 0.0;
+            var min_z_diff = 1.0;
 
-            final_gi = mix(clamped_history, spatial_mean, alpha);
+            for (var hy = 0; hy <= 1; hy++) {
+                for (var hx = 0; hx <= 1; hx++) {
+                    let coord = clamp(base_coord + vec2<i32>(hx, hy), vec2<i32>(0), max_coord);
+                    let tap_uv = (vec2<f32>(coord) + 0.5) * inv_tex_size;
+                    let tap = textureSampleLevel(t_ssgi_history, s_nearest, tap_uv, 0.0);
+                    let tap_z = tap.a;
+
+                    if (tap_z > 0.0001) {
+                        let wx = select(1.0 - frac.x, frac.x, hx == 1);
+                        let wy = select(1.0 - frac.y, frac.y, hy == 1);
+                        let z_diff = abs(tap_z - center_abs_z) / max(center_abs_z, 0.1);
+                        min_z_diff = min(min_z_diff, z_diff);
+
+                        let w_z = exp(-z_diff * 35.0);
+                        let w = wx * wy * w_z;
+                        hist_sum += tap.rgb * w;
+                        hist_w_sum += w;
+                    }
+                }
+            }
+
+            if (hist_w_sum > 1e-4) {
+                let history_gi = hist_sum / hist_w_sum;
+                let disocclusion = smoothstep(0.01, 0.04, min_z_diff);
+                let hist_lum = dot(history_gi, vec3<f32>(0.2126, 0.7152, 0.0722));
+                let mean_lum = dot(spatial_mean, vec3<f32>(0.2126, 0.7152, 0.0722));
+                let lum_diff = abs(hist_lum - mean_lum) / max(max(hist_lum, mean_lum), 0.05);
+                let color_reject = smoothstep(0.2, 0.5, lum_diff);
+                let alpha = mix(0.8, 1.0, max(disocclusion, color_reject));
+
+                let gamma = 0.35;
+                let min_gi = max(spatial_mean - gamma * std_dev, vec3<f32>(0.0));
+                let max_gi = spatial_mean + gamma * std_dev;
+                let clamped_history = clamp(history_gi, min_gi, max_gi);
+
+                final_gi = mix(clamped_history, spatial_mean, alpha);
+            }
         }
     }
 

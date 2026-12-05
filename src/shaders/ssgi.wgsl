@@ -57,16 +57,18 @@ fn get_cos_sample_dir(n: vec3<f32>, uv: vec2<f32>, frame: u32) -> vec3<f32> {
 }
 
 fn ray_march(origin: vec3<f32>, direction: vec3<f32>, noise: f32) -> vec2<f32> {
-    let max_steps = 12u;
-    let step_size = 0.2; // 漫反射需要更大的步长来探测远处的颜色
-    let thickness = 0.5;
+    let max_steps = 16u;
+    let step_size = 0.15;
+    let thickness = 0.2;
 
     var current_pos = origin + direction * step_size * (noise + 0.1);
 
     for (var i = 0u; i < max_steps; i++) {
         current_pos += direction * step_size;
+        if (current_pos.z >= -0.01) { return vec2<f32>(-1.0); }
 
         let clip_pos = camera.proj * vec4<f32>(current_pos, 1.0);
+        if (clip_pos.w < 0.01) { return vec2<f32>(-1.0); }
         let screen_pos = clip_pos.xyz / clip_pos.w;
         let uv = vec2<f32>(screen_pos.x * 0.5 + 0.5, 0.5 - screen_pos.y * 0.5);
 
@@ -100,16 +102,21 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let frame_jitter = fract(f32(camera.frame_count % 64u) * 0.61803398875);
     let noise = fract(sin(dot(in.position.xy, vec2<f32>(12.9898, 78.233)) + frame_jitter * 6.2831853) * 43758.5453);
 
+    // 沿法线轻微偏移起点，避免掠射角自相交导致自身颜色拖影
+    let view_dist = length(view_pos);
+    let ray_origin = view_pos + view_normal * max(0.03, view_dist * 0.005);
+
     // 为了性能，每像素只投射 2 条随机光线，依靠时域累积
     var gi_accum = vec3<f32>(0.0);
     let num_samples = 2u;
 
     for (var i = 0u; i < num_samples; i++) {
         let sample_dir = get_cos_sample_dir(view_normal, in.uv + f32(i), camera.frame_count);
-        let hit_uv = ray_march(view_pos, sample_dir, noise);
+        let hit_uv = ray_march(ray_origin, sample_dir, noise);
 
         if (hit_uv.x >= 0.0) {
-            let hit_color = textureSampleLevel(t_color, s_linear, hit_uv, 0.0).rgb;
+            let raw_hit_color = textureSampleLevel(t_color, s_linear, hit_uv, 0.0).rgb;
+            let hit_color = min(raw_hit_color, vec3<f32>(2.0));
             // 简单的距离衰减
             let hit_pos = reconstruct_view_pos(hit_uv, textureSampleLevel(t_depth, s_nearest, hit_uv, 0));
             let dist = length(hit_pos - view_pos);

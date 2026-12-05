@@ -181,14 +181,15 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     // 基础步长限制，防止在近处太碎，在远处太粗
     let step_size = max(0.04, view_distance * 0.01 + roughness * 0.05);
 
-    // 厚度随距离增加，但在掠射角处削减以防止背面穿透
+    // 沿法线轻微偏移起点以防止曲面自相交，同时保证厚度不小于步长的 1.5 倍，避免掠射角漏穿与闪烁
+    let ray_origin = view_pos + view_normal * max(0.015, view_distance * 0.002);
     let n_dot_r = max(dot(view_normal, reflect_dir), 0.001);
-    let thickness = max(0.1, view_distance * 0.03) * n_dot_r;
+    let thickness = max(step_size * 1.5, max(0.1, view_distance * 0.03) * max(n_dot_r, 0.25));
     
-    // 抖动处理
-    let jitter = interleaved_gradient_noise(in.position.xy, camera.frame_count);
+    // 光滑表面使用零抖动，粗糙表面使用静态空间抖动（时域稳定交由后续 TAA 处理）
+    let jitter = select(interleaved_gradient_noise(in.position.xy, 0u), 0.0, roughness < 0.1);
 
-    let hit_uv = ray_march(view_pos, reflect_dir, max_steps, step_size, thickness, jitter);
+    let hit_uv = ray_march(ray_origin, reflect_dir, max_steps, step_size, thickness, jitter);
 
     if (hit_uv.x < 0.0) {
         return vec4<f32>(0.0);
@@ -210,9 +211,9 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         for (var y = -1; y <= 1; y++) {
             for (var x = -1; x <= 1; x++) {
                 let offset = vec2<f32>(f32(x), f32(y)) * blur_radius * inv_tex_size;
-                let sample_uv = hit_uv + offset;
-                if (sample_uv.x >= 0.0 && sample_uv.x <= 1.0 && sample_uv.y >= 0.0 && sample_uv.y <= 1.0) {
-                    let c = textureSampleLevel(t_color, s_linear, sample_uv, 0.0).rgb;
+                let offset_uv = hit_uv + offset;
+                if (offset_uv.x >= 0.0 && offset_uv.x <= 1.0 && offset_uv.y >= 0.0 && offset_uv.y <= 1.0) {
+                    let c = textureSampleLevel(t_color, s_linear, offset_uv, 0.0).rgb;
                     // --- Firefly clamping ---
                     // 限制单个采样的亮度，防止 HDR 亮块在粗糙表面产生剧烈闪烁
                     let luminance = dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));

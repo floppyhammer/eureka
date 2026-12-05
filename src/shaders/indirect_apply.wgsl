@@ -33,9 +33,9 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     // 镜面反射按 k_s 混合替换底层光照，避免与原有直接光/IBL 双倍叠加导致过曝
     let base_with_ssr = mix(color.rgb, ssr.rgb, k_s);
 
-    // 漫反射间接光按 k_d 衰减并做 HDR 能量保护后叠加
+    // 漫反射间接光按 k_d 衰减并做 HDR 能量保护后叠加（乘以 0.35 近似表面漫反射反照率衰减，避免过曝发白）
     let ssgi_lum = dot(ssgi.rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
-    let ssgi_energy_safe = ssgi.rgb / (1.0 + max(ssgi_lum, 0.0) * 0.25);
+    let ssgi_energy_safe = (ssgi.rgb * 0.35) / (1.0 + max(ssgi_lum, 0.0) * 0.25);
     let result = base_with_ssr + ssgi_energy_safe * k_d;
 
     // --- DEBUG: 显示SSR强度 ---
