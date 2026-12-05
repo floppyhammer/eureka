@@ -134,9 +134,15 @@ impl RenderGraph {
         let execution_order = self.cached_execution_order.as_ref().unwrap().clone();
 
         // 2. 预分析资源声明，进行合并和预分配
+        // 注意：optional_input 仅在已有节点产出/强依赖该资源时才合并规格，
+        // 避免为未启用的可选输入（如单独开启 SSGI 时的 ssr_output）分配未初始化的池化纹理。
         let mut merged_decls: HashMap<ResourceId<()>, ResourceDecl> = HashMap::new();
+        let mut optional_decls: Vec<ResourceDecl> = Vec::new();
         for node_name in &execution_order {
             if let Some(node_state) = self.nodes.get(node_name) {
+                if !node_state.node.is_enabled(prepared) {
+                    continue;
+                }
                 let resources = node_state.node.node_resources(prepared);
                 for decl in resources
                     .inputs
@@ -144,6 +150,10 @@ impl RenderGraph {
                     .chain(resources.outputs.into_iter())
                     .chain(resources.internals.into_iter())
                 {
+                    if decl.optional {
+                        optional_decls.push(decl);
+                        continue;
+                    }
                     merged_decls
                         .entry(decl.id.clone())
                         .and_modify(|existing| {
@@ -154,6 +164,14 @@ impl RenderGraph {
                             }
                         })
                         .or_insert(decl);
+                }
+            }
+        }
+        for decl in optional_decls {
+            if let Some(existing) = merged_decls.get_mut(&decl.id) {
+                existing.spec.merge(&decl.spec);
+                if decl.lifetime == ResourceLifetime::Persistent {
+                    existing.lifetime = ResourceLifetime::Persistent;
                 }
             }
         }

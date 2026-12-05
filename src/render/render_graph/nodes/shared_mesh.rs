@@ -343,10 +343,14 @@ pub fn get_mesh_bind_groups(
         });
 
     // 2. Light
-    let ssao_blur = context.texture(&standard_resources::ssao_blur());
+    let (ssao_blur_view, ssao_blur_view_id) = if context.has_resource(&standard_resources::ssao_blur()) {
+        let tex = context.texture(&standard_resources::ssao_blur());
+        (tex.view.clone(), tex.view_id)
+    } else {
+        (context.backend.dummy_2d_view.clone(), 0)
+    };
     let dir_shadow = context.texture(&standard_resources::directional_shadow_map());
     let point_shadow = context.texture(&standard_resources::point_shadow_map());
-    let volumetric_tex = context.texture(&standard_resources::volumetric_lighting_texture());
     let light_uniform = context.buffer(&standard_resources::light_uniform_buffer());
     let cascade_buffer = context.buffer(&standard_resources::shadow_cascade_buffer());
     let pt_storage = context.buffer(&standard_resources::point_light_storage_buffer());
@@ -411,7 +415,7 @@ pub fn get_mesh_bind_groups(
             light_uniform.id,
             cascade_view.1,
             pt_shadow_view.1,
-            ssao_blur.view_id,
+            ssao_blur_view_id,
             sky_view_id,
             vol_view_id,
             cascade_buffer.id,
@@ -449,7 +453,7 @@ pub fn get_mesh_bind_groups(
                     },
                     wgpu::BindGroupEntry {
                         binding: 5,
-                        resource: wgpu::BindingResource::TextureView(&ssao_blur.view),
+                        resource: wgpu::BindingResource::TextureView(&ssao_blur_view),
                     },
                     wgpu::BindGroupEntry {
                         binding: 6,
