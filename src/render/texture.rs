@@ -83,6 +83,13 @@ impl TextureCache {
         id
     }
 
+    #[allow(dead_code)]
+    pub(crate) fn add_with_path(&mut self, texture: Texture, path: PathBuf) -> TextureId {
+        let id = self.add(texture);
+        self.path_to_id.insert(path, id);
+        id
+    }
+
     pub(crate) fn get(&self, texture_id: TextureId) -> Option<&Texture> {
         self.storage.get(&texture_id)
     }
@@ -91,8 +98,19 @@ impl TextureCache {
         self.path_to_id.get(path.as_ref()).copied()
     }
 
+    #[allow(dead_code)]
+    pub(crate) fn get_mut(&mut self, texture_id: TextureId) -> Option<&mut Texture> {
+        self.storage.get_mut(&texture_id)
+    }
+
     pub(crate) fn set_path(&mut self, id: TextureId, path: PathBuf) {
         self.path_to_id.insert(path, id);
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn remove(&mut self, texture_id: TextureId) {
+        self.storage.remove(&texture_id);
+        self.path_to_id.retain(|_, v| *v != texture_id);
     }
 }
 

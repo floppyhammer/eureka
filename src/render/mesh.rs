@@ -29,6 +29,16 @@ impl MeshCache {
     pub(crate) fn get(&self, mesh_id: MeshId) -> Option<&Mesh> {
         self.storage.get(&mesh_id)
     }
+
+    #[allow(dead_code)]
+    pub(crate) fn get_mut(&mut self, mesh_id: MeshId) -> Option<&mut Mesh> {
+        self.storage.get_mut(&mesh_id)
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn remove(&mut self, mesh_id: MeshId) {
+        self.storage.remove(&mesh_id);
+    }
 }
 
 #[derive(Clone)]

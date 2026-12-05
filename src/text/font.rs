@@ -6,11 +6,33 @@ use glam::{IVec2, UVec2};
 use image::{DynamicImage, Luma};
 use std::cmp::{max, min};
 use std::collections::HashMap;
+use std::fs::{self, File};
+use std::io::Read;
 use std::ops::Range;
 use std::sync::Arc;
 use std::time::Instant;
 use unicode_bidi::BidiInfo;
 use unicode_linebreak::{break_property, BreakClass};
+
+/// Only scripts in this enum are supported.
+#[derive(Clone)]
+#[allow(dead_code)]
+pub enum Script {
+    // Emojis, symbols, etc.
+    Common,
+    // English, Vietnamese, etc.
+    Latin,
+    // Chinese, kanjis.
+    Han,
+    Hiragana,
+    Katakana,
+    // Korean alphabet.
+    Hangul,
+    Arabic,
+    Bengali,
+    Thai,
+    Devanagari,
+}
 
 /// A glyph may consist of multiple unicode characters (i.e. ligatures).
 /// Possible scenarios (currently):
@@ -83,6 +105,34 @@ pub(crate) struct DynamicFont {
 }
 
 impl DynamicFont {
+    /// Load font from a file.
+    #[allow(dead_code)]
+    pub(crate) fn load_from_file(
+        path: &str,
+        render_server: &RenderContext,
+        imported_texture_cache: &mut TextureCache,
+        mode: FontMode,
+    ) -> Self {
+        let mut f = File::open(path).expect("No font file found!");
+        let metadata = fs::metadata(path).expect("Unable to read font file metadata!");
+        let mut buffer = vec![0; metadata.len() as usize];
+        f.read(&mut buffer).expect("Font buffer overflow!");
+
+        let font = Arc::new(Font::from_bytes(buffer));
+        Self::new(font, render_server, imported_texture_cache, mode)
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn load_from_memory(
+        buffer: Vec<u8>,
+        render_server: &RenderContext,
+        imported_texture_cache: &mut TextureCache,
+        mode: FontMode,
+    ) -> Self {
+        let font = Arc::new(Font::from_bytes(buffer));
+        Self::new(font, render_server, imported_texture_cache, mode)
+    }
+
     pub(crate) fn new(
         font: Arc<Font>,
         render_server: &RenderContext,

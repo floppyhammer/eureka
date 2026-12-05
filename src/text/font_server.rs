@@ -27,6 +27,12 @@ impl FontServer {
         }
     }
 
+    /// Load a new font from disk asynchronously.
+    #[allow(dead_code)]
+    pub fn load_font(&mut self, font_path: &String, asset_server: &mut AssetServer) {
+        asset_server.request_font(font_path);
+    }
+
     pub(crate) fn update(
         &mut self,
         render_server: &RenderContext,
@@ -100,6 +106,11 @@ impl FontServer {
         for (_key, font) in &mut self.fonts {
             font.upload(render_server, imported_texture_cache);
         }
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn get_default_font(&self) -> Option<&DynamicFont> {
+        self.fonts.get("default")
     }
 
     pub(crate) fn get_atlas(

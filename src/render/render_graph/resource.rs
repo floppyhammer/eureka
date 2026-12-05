@@ -228,6 +228,16 @@ pub enum VirtualResource {
     Buffer(PooledBuffer),
 }
 
+impl VirtualResource {
+    #[allow(dead_code)]
+    pub fn id(&self) -> u64 {
+        match self {
+            VirtualResource::Texture(t) => t.id,
+            VirtualResource::Buffer(b) => b.id,
+        }
+    }
+}
+
 /// 资源规格（用于创建资源时的参数）
 #[derive(Debug, Clone)]
 pub enum ResourceSpec {

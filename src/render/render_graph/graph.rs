@@ -47,6 +47,18 @@ impl RenderGraph {
             .build()
     }
 
+    /// 根据给定的 RenderGraphConfig 构建渲染图
+    #[allow(dead_code)]
+    pub fn build_from_config(config: crate::render::render_graph::config::RenderGraphConfig) -> Self {
+        Self::build_from_config_and_camera(config, true)
+    }
+
+    /// 初始化标准的渲染管线节点（默认使用 High 画质配置）
+    #[allow(dead_code)]
+    pub fn setup_standard_nodes(&mut self) {
+        *self = Self::build_from_config(crate::render::render_graph::config::RenderGraphConfig::default());
+    }
+
     /// Adds a new node to the graph.
     pub fn add_node<T: Node>(&mut self, name: impl Into<String>, node: T) {
         let name = name.into();
@@ -59,6 +71,13 @@ impl RenderGraph {
         self.dependencies.entry(name).or_default();
         // Reset cache.
         self.cached_execution_order = None;
+    }
+
+    #[allow(dead_code)]
+    pub fn get_node_mut<T: Node>(&mut self, name: &str) -> Option<&mut T> {
+        self.nodes
+            .get_mut(name)
+            .and_then(|s| s.node.as_any_mut().downcast_mut::<T>())
     }
 
     pub fn node_names(&self) -> Vec<&str> {
@@ -78,6 +97,19 @@ impl RenderGraph {
             deps.push(from);
             // Reset cache.
             self.cached_execution_order = None;
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn remove_node_edge(&mut self, from: impl Into<String>, to: impl Into<String>) {
+        let from = from.into();
+        let to = to.into();
+        if let Some(deps) = self.dependencies.get_mut(&to) {
+            if let Some(pos) = deps.iter().position(|x| *x == from) {
+                deps.remove(pos);
+                // Reset cache.
+                self.cached_execution_order = None;
+            }
         }
     }
 

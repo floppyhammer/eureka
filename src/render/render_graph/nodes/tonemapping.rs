@@ -24,6 +24,15 @@ impl Default for ToneMappingNode {
 }
 
 impl ToneMappingNode {
+    #[allow(dead_code)]
+    pub fn with_slots(
+        input: TextureId,
+        bloom: Option<TextureId>,
+        output: TextureId,
+    ) -> Self {
+        Self::with_options(input, bloom, output, true)
+    }
+
     pub fn with_options(
         input: TextureId,
         bloom: Option<TextureId>,
