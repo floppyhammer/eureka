@@ -24,9 +24,19 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let ssr = textureSample(t_ssr, s_linear, in.uv);
     let ssgi = textureSample(t_ssgi, s_linear, in.uv);
 
-    // SSR 的 alpha 存储了反射强度，使用加法叠加
-    // SSGI 漫反射间接光，直接加法叠加
-    let result = color.rgb + ssr.rgb * ssr.a + ssgi.rgb;
+    // 能量守恒混合：
+    // 1. k_s 为镜面反射比例（来自 SSR 的 Fresnel * 粗糙度衰减 * 边缘衰减）
+    // 2. k_d = 1.0 - k_s 为剩余漫反射比例，保证镜面与漫反射能量分配守恒
+    let k_s = clamp(ssr.a, 0.0, 1.0);
+    let k_d = 1.0 - k_s;
+
+    // 镜面反射按 k_s 混合替换底层光照，避免与原有直接光/IBL 双倍叠加导致过曝
+    let base_with_ssr = mix(color.rgb, ssr.rgb, k_s);
+
+    // 漫反射间接光按 k_d 衰减并做 HDR 能量保护后叠加
+    let ssgi_lum = dot(ssgi.rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+    let ssgi_energy_safe = ssgi.rgb / (1.0 + max(ssgi_lum, 0.0) * 0.25);
+    let result = base_with_ssr + ssgi_energy_safe * k_d;
 
     // --- DEBUG: 显示SSR强度 ---
     // 取消下面的注释可以看到SSR在哪些像素上产生了反射

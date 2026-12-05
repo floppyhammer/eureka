@@ -96,8 +96,9 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let view_normal = normalize(nr_sample.xyz * 2.0 - 1.0);
     let view_pos = reconstruct_view_pos(in.uv, depth);
 
-    // 随机噪声
-    let noise = fract(sin(dot(in.uv, vec2<f32>(12.9898, 78.233))) * 43758.5453);
+    // 随机噪声（结合像素坐标与帧计数做时域去相关）
+    let frame_jitter = fract(f32(camera.frame_count % 64u) * 0.61803398875);
+    let noise = fract(sin(dot(in.position.xy, vec2<f32>(12.9898, 78.233)) + frame_jitter * 6.2831853) * 43758.5453);
 
     // 为了性能，每像素只投射 2 条随机光线，依靠时域累积
     var gi_accum = vec3<f32>(0.0);
