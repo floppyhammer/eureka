@@ -611,6 +611,7 @@ impl RenderBackend {
                     scale: mesh.transform.scale,
                     rotation: mesh.transform.rotation,
                     material_idx,
+                    skin_offset: mesh.skin_offset,
                 }
                 .to_raw();
 
@@ -796,6 +797,7 @@ impl RenderBackend {
                     scale: mesh.transform.scale,
                     rotation: mesh.transform.rotation,
                     material_idx,
+                    skin_offset: mesh.skin_offset,
                 }
                 .to_raw(),
             );
@@ -918,6 +920,25 @@ impl RenderBackend {
                 });
 
         self.add_bind_group_layout("bindless_bind_group_layout", bindless_bind_group_layout);
+
+        let skin_bind_group_layout =
+            render_context
+                .device
+                .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                    entries: &[wgpu::BindGroupLayoutEntry {
+                        binding: 0,
+                        visibility: wgpu::ShaderStages::VERTEX,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Storage { read_only: true },
+                            has_dynamic_offset: false,
+                            min_binding_size: None,
+                        },
+                        count: None,
+                    }],
+                    label: Some("skin bind group layout"),
+                });
+
+        self.add_bind_group_layout("skin_bind_group_layout", skin_bind_group_layout);
     }
 
     // 固定资源存取

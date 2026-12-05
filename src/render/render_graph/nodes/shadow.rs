@@ -26,7 +26,7 @@ impl Node for ShadowNode {
 
     fn node_resources(
         &self,
-        _prepared: &PreparedFrame,
+        prepared: &PreparedFrame,
     ) -> crate::render::render_graph::resource::NodeResources {
         use crate::render::light::{MAX_SHADOWED_POINT_LIGHTS, NUM_CASCADES};
         use crate::render::render_graph::resource::{ResourceSpec, TextureKey};
@@ -38,6 +38,14 @@ impl Node for ShadowNode {
         let point_shadow_camera_buffer_size = offset_unit * (MAX_SHADOWED_POINT_LIGHTS * 6) as u32;
 
         crate::render::render_graph::resource::NodeResources::new()
+            .input(
+                standard_resources::skin_matrices_buffer(),
+                ResourceSpec::buffer(
+                    (prepared.extracted.skin_matrices.len().max(1) * size_of::<[[f32; 4]; 4]>())
+                        as BufferAddress,
+                    wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                ),
+            )
             .output(
                 standard_resources::directional_shadow_map(),
                 ResourceSpec::Texture(TextureKey {
@@ -133,9 +141,18 @@ impl Node for ShadowNode {
             .clone();
 
         if self.pipeline.is_none() {
+            let skin_layout = context
+                .backend
+                .get_bind_group_layout("skin_bind_group_layout")
+                .unwrap()
+                .clone();
+
             let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("Shadow Pipeline Layout"),
-                bind_group_layouts: &[Some(&shadow_camera_bind_group_layout)],
+                bind_group_layouts: &[
+                    Some(&shadow_camera_bind_group_layout),
+                    Some(&skin_layout),
+                ],
                 immediate_size: 0,
             });
 
@@ -161,6 +178,8 @@ impl Node for ShadowNode {
 
             self.pipeline = Some(pipeline);
         }
+
+        let skin_bg = super::shared_mesh::get_skin_bind_group(context);
 
         let first_3d_cam = context
             .extracted
@@ -467,6 +486,7 @@ impl Node for ShadowNode {
 
             let dynamic_offset = (cascade_idx as u32) * offset_unit;
             render_pass.set_bind_group(0, &directional_shadow_camera_bind_group, &[dynamic_offset]);
+            render_pass.set_bind_group(1, &skin_bg, &[]);
 
             let frustum = Frustum::from_view_proj(cascade_view_projs[cascade_idx]);
 
@@ -538,6 +558,7 @@ impl Node for ShadowNode {
 
                 let dynamic_offset = (light_layer_idx as u32) * offset_unit;
                 render_pass.set_bind_group(0, &point_shadow_camera_bind_group, &[dynamic_offset]);
+                render_pass.set_bind_group(1, &skin_bg, &[]);
 
                 render_pass.set_vertex_buffer(0, mesh_allocator.vertex_buffer.slice(..));
                 render_pass.set_vertex_buffer(1, global_instance_buffer.buffer.slice(..));

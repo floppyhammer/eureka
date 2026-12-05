@@ -30,12 +30,17 @@ var t_textures: binding_array<texture_2d<f32>>;
 @group(1) @binding(2)
 var s_sampler: sampler;
 
+@group(2) @binding(0)
+var<storage, read> skin_matrices: array<mat4x4<f32>>;
+
 struct VertexInput {
     @location(0) position: vec3<f32>,
     @location(1) tex_coords: vec2<f32>,
     @location(2) normal: vec3<f32>,
     @location(3) tangent: vec3<f32>,
     @location(4) bitangent: vec3<f32>,
+    @location(14) joint_indices: vec4<u32>,
+    @location(15) joint_weights: vec4<f32>,
 }
 
 struct InstanceInput {
@@ -47,6 +52,7 @@ struct InstanceInput {
     @location(10) normal_matrix_1: vec4<f32>,
     @location(11) normal_matrix_2: vec4<f32>,
     @location(12) material_idx: u32,
+    @location(13) skin_offset: u32,
 }
 
 struct VertexOutput {
@@ -73,10 +79,29 @@ fn vs_main(vertex: VertexInput, instance: InstanceInput) -> VertexOutput {
         instance.normal_matrix_1.xyz,
         instance.normal_matrix_2.xyz);
 
-    let world_pos = model_matrix * vec4<f32>(vertex.position, 1.0);
-    let world_normal = normalize(normal_matrix * vertex.normal);
-    let world_tangent = normalize(normal_matrix * vertex.tangent);
-    let world_bitangent = normalize(normal_matrix * vertex.bitangent);
+    var local_pos = vec4<f32>(vertex.position, 1.0);
+    var local_normal = vertex.normal;
+    var local_tangent = vertex.tangent;
+    var local_bitangent = vertex.bitangent;
+
+    let total_weight = vertex.joint_weights.x + vertex.joint_weights.y + vertex.joint_weights.z + vertex.joint_weights.w;
+    if (instance.skin_offset != 0xFFFFFFFFu && total_weight > 0.0001) {
+        let skin_mat =
+            skin_matrices[instance.skin_offset + vertex.joint_indices.x] * vertex.joint_weights.x +
+            skin_matrices[instance.skin_offset + vertex.joint_indices.y] * vertex.joint_weights.y +
+            skin_matrices[instance.skin_offset + vertex.joint_indices.z] * vertex.joint_weights.z +
+            skin_matrices[instance.skin_offset + vertex.joint_indices.w] * vertex.joint_weights.w;
+        let skin_mat3 = mat3x3<f32>(skin_mat[0].xyz, skin_mat[1].xyz, skin_mat[2].xyz);
+        local_pos = skin_mat * local_pos;
+        local_normal = skin_mat3 * local_normal;
+        local_tangent = skin_mat3 * local_tangent;
+        local_bitangent = skin_mat3 * local_bitangent;
+    }
+
+    let world_pos = model_matrix * local_pos;
+    let world_normal = normalize(normal_matrix * local_normal);
+    let world_tangent = normalize(normal_matrix * local_tangent);
+    let world_bitangent = normalize(normal_matrix * local_bitangent);
 
     var out: VertexOutput;
     // 使用抖动的矩阵用于渲染深度，确保与后续 Pass 对齐

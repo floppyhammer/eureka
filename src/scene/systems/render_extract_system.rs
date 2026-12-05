@@ -171,14 +171,32 @@ pub fn extract_render_objects(ecs: &mut World) -> Extracted {
             scale,
         };
 
+        let mut skin_offsets: Vec<u32> = Vec::new();
+        if let Some(ref skeleton) = model.skeleton {
+            for skin_mats in &skeleton.skin_matrices {
+                let offset = extracted.skin_matrices.len() as u32;
+                skin_offsets.push(offset);
+                for m in skin_mats {
+                    extracted.skin_matrices.push(m.to_cols_array_2d());
+                }
+            }
+        }
+
         for i in 0..model.meshes.len() {
             let local_mesh_transform = model.mesh_transforms[i];
             let combined = global_transform.combine(&local_mesh_transform);
+            let skin_offset = model
+                .mesh_skins
+                .get(i)
+                .and_then(|s| *s)
+                .and_then(|s_idx| skin_offsets.get(s_idx).copied())
+                .unwrap_or(u32::MAX);
 
             extracted.meshes.push(ExtractedMesh {
                 transform: combined,
                 mesh_id: model.meshes[i],
                 material_id: model.materials[i],
+                skin_offset,
             });
         }
     }

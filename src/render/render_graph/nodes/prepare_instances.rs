@@ -22,6 +22,8 @@ impl Node for PrepareInstancesNode {
         let metadata_buffer_size = (prepared.mesh_metadatas.len()
             * size_of::<crate::render::mesh::MeshMetadata>())
             as BufferAddress;
+        let skin_buffer_size = (prepared.extracted.skin_matrices.len().max(1)
+            * size_of::<[[f32; 4]; 4]>()) as BufferAddress;
 
         crate::render::render_graph::resource::NodeResources::new()
             .output(
@@ -40,9 +42,32 @@ impl Node for PrepareInstancesNode {
                     wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
                 ),
             )
+            .output(
+                standard_resources::skin_matrices_buffer(),
+                ResourceSpec::buffer(
+                    skin_buffer_size,
+                    wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                ),
+            )
     }
 
     fn run(&mut self, context: &mut FrameContext) {
+        let skin_matrices_buffer = context.buffer(&standard_resources::skin_matrices_buffer());
+        if context.extracted.skin_matrices.is_empty() {
+            let identity = glam::Mat4::IDENTITY.to_cols_array_2d();
+            context.render_context.queue.write_buffer(
+                &skin_matrices_buffer.buffer,
+                0,
+                bytemuck::bytes_of(&identity),
+            );
+        } else {
+            context.render_context.queue.write_buffer(
+                &skin_matrices_buffer.buffer,
+                0,
+                bytemuck::cast_slice(&context.extracted.skin_matrices),
+            );
+        }
+
         if context.prepared.instance_buffer_size == 0 {
             return;
         }

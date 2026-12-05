@@ -72,6 +72,8 @@ pub struct ExtractedMesh {
     pub(crate) transform: Transform3d,
     pub(crate) mesh_id: MeshId,
     pub(crate) material_id: Option<MaterialId>,
+    /// Base index into `Extracted::skin_matrices`, or `u32::MAX` if unskinned.
+    pub(crate) skin_offset: u32,
 }
 
 #[repr(C)]
@@ -80,7 +82,8 @@ pub(crate) struct InstanceRaw {
     model: [[f32; 4]; 4],
     normal: [[f32; 4]; 3],
     material_idx: u32,
-    _pad: [u32; 3],
+    skin_offset: u32,
+    _pad: [u32; 2],
 }
 
 pub(crate) struct Instance {
@@ -88,6 +91,7 @@ pub(crate) struct Instance {
     pub(crate) scale: Vec3,
     pub(crate) rotation: Quat,
     pub(crate) material_idx: u32,
+    pub(crate) skin_offset: u32,
 }
 
 impl Instance {
@@ -107,7 +111,8 @@ impl Instance {
                 [n[2][0], n[2][1], n[2][2], 0.0],
             ],
             material_idx: self.material_idx,
-            _pad: [0; 3],
+            skin_offset: self.skin_offset,
+            _pad: [0; 2],
         }
     }
 }
@@ -156,6 +161,11 @@ impl InstanceRaw {
                 wgpu::VertexAttribute {
                     offset: 112,
                     shader_location: 12,
+                    format: wgpu::VertexFormat::Uint32,
+                },
+                wgpu::VertexAttribute {
+                    offset: 116,
+                    shader_location: 13,
                     format: wgpu::VertexFormat::Uint32,
                 },
             ],

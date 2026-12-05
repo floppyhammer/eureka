@@ -16,6 +16,7 @@ use std::sync::{Arc, RwLock};
 pub struct Extracted {
     pub(crate) sprites: Vec<ExtractedSprite2d>,
     pub(crate) meshes: Vec<ExtractedMesh>,
+    pub(crate) skin_matrices: Vec<[[f32; 4]; 4]>,
 
     pub(crate) cameras: ExtractedCameras,
     pub(crate) lights: ExtractedLights,

@@ -125,6 +125,14 @@ pub fn common_mesh_resources(resources: NodeResources, prepared: &PreparedFrame)
                 wgpu::TextureUsages::TEXTURE_BINDING,
             )),
         )
+        .input(
+            standard_resources::skin_matrices_buffer(),
+            ResourceSpec::buffer(
+                (prepared.extracted.skin_matrices.len().max(1) * size_of::<[[f32; 4]; 4]>())
+                    as u64,
+                wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            ),
+        )
         .optional_input(
             standard_resources::prefiltered_map(),
             ResourceSpec::Texture(TextureKey {
@@ -310,6 +318,25 @@ pub fn get_or_create_light_layout(context: &mut FrameContext) -> wgpu::BindGroup
         .backend
         .add_bind_group_layout("light_bind_group_layout", layout.clone());
     layout
+}
+
+pub fn get_skin_bind_group(context: &mut FrameContext) -> wgpu::BindGroup {
+    let skin_buffer = context.buffer(&standard_resources::skin_matrices_buffer());
+    let skin_layout = context
+        .backend
+        .get_bind_group_layout("skin_bind_group_layout")
+        .unwrap()
+        .clone();
+    context.create_bind_group("skin_bind_group_layout", vec![skin_buffer.id], |ctx| {
+        ctx.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            layout: &skin_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: skin_buffer.buffer.as_entire_binding(),
+            }],
+            label: Some("Skin Matrices Bind Group"),
+        })
+    })
 }
 
 pub fn get_mesh_bind_groups(

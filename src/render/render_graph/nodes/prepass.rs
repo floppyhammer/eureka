@@ -76,6 +76,14 @@ impl Node for PrePassNode {
                 standard_resources::material_storage_buffer(),
                 ResourceSpec::buffer(0, wgpu::BufferUsages::STORAGE),
             )
+            .input(
+                standard_resources::skin_matrices_buffer(),
+                ResourceSpec::buffer(
+                    (prepared.extracted.skin_matrices.len().max(1) * size_of::<[[f32; 4]; 4]>())
+                        as BufferAddress,
+                    wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                ),
+            )
             .output(
                 standard_resources::main_depth(),
                 ResourceSpec::Texture(TextureKey {
@@ -127,10 +135,11 @@ impl Node for PrePassNode {
         if self.pipeline.is_none() {
             let camera_layout = context.backend.get_bind_group_layout("camera_bind_group_layout").unwrap().clone();
             let bindless_layout = context.backend.get_bind_group_layout("bindless_bind_group_layout").unwrap().clone();
+            let skin_layout = context.backend.get_bind_group_layout("skin_bind_group_layout").unwrap().clone();
 
             let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("PrePass Pipeline Layout"),
-                bind_group_layouts: &[Some(&camera_layout), Some(&bindless_layout)],
+                bind_group_layouts: &[Some(&camera_layout), Some(&bindless_layout), Some(&skin_layout)],
                 immediate_size: 0,
             });
 
@@ -213,6 +222,7 @@ impl Node for PrePassNode {
 
         let materials_storage_buffer = context.buffer(&standard_resources::material_storage_buffer());
         let bindless_bg = context.get_bind_group("bindless_bind_group_layout", vec![materials_storage_buffer.id]).clone();
+        let skin_bg = super::shared_mesh::get_skin_bind_group(context);
 
         let mesh_allocator = context.backend.imported_mesh_allocator.read().unwrap();
         let visible_instances = context.buffer(&standard_resources::cull_visible_instance_buffer());
@@ -261,6 +271,7 @@ impl Node for PrePassNode {
                     render_pass.set_pipeline(self.pipeline.as_ref().unwrap());
                     render_pass.set_bind_group(0, &camera_bg, &[offset]);
                     render_pass.set_bind_group(1, &bindless_bg, &[]);
+                    render_pass.set_bind_group(2, &skin_bg, &[]);
                     render_pass.set_vertex_buffer(0, mesh_allocator.vertex_buffer.slice(..));
                     render_pass.set_vertex_buffer(1, visible_instances.buffer.slice(..));
                     render_pass.set_index_buffer(mesh_allocator.index_buffer.slice(..), wgpu::IndexFormat::Uint32);

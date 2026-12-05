@@ -27,6 +27,7 @@ impl MeshPrimitive {
             material_index: Some(0),
             aabb,
             local_transform: Transform3d::default(),
+            skin_index: None,
         };
 
         let material = RawMaterialData {
@@ -50,6 +51,8 @@ impl MeshPrimitive {
             meshes: vec![mesh],
             materials: vec![material],
             aabb,
+            skeleton: None,
+            animations: Vec::new(),
         }
     }
 }
@@ -96,6 +99,7 @@ fn generate_cube_data() -> (Vec<Vertex3d>, Vec<u32>) {
                 normal: n,
                 tangent: t,
                 bi_tangent: b,
+                ..Default::default()
             });
         }
         let base = (i * 4) as u32;
@@ -114,6 +118,7 @@ fn generate_plane_data(size: f32) -> (Vec<Vertex3d>, Vec<u32>) {
             normal: [0.0, 1.0, 0.0],
             tangent: [1.0, 0.0, 0.0],
             bi_tangent: [0.0, 0.0, -1.0],
+            ..Default::default()
         },
         Vertex3d {
             position: [half, 0.0, half],
@@ -121,6 +126,7 @@ fn generate_plane_data(size: f32) -> (Vec<Vertex3d>, Vec<u32>) {
             normal: [0.0, 1.0, 0.0],
             tangent: [1.0, 0.0, 0.0],
             bi_tangent: [0.0, 0.0, -1.0],
+            ..Default::default()
         },
         Vertex3d {
             position: [half, 0.0, -half],
@@ -128,6 +134,7 @@ fn generate_plane_data(size: f32) -> (Vec<Vertex3d>, Vec<u32>) {
             normal: [0.0, 1.0, 0.0],
             tangent: [1.0, 0.0, 0.0],
             bi_tangent: [0.0, 0.0, -1.0],
+            ..Default::default()
         },
         Vertex3d {
             position: [-half, 0.0, -half],
@@ -135,6 +142,7 @@ fn generate_plane_data(size: f32) -> (Vec<Vertex3d>, Vec<u32>) {
             normal: [0.0, 1.0, 0.0],
             tangent: [1.0, 0.0, 0.0],
             bi_tangent: [0.0, 0.0, -1.0],
+            ..Default::default()
         },
     ];
 
@@ -181,6 +189,7 @@ fn generate_sphere_data(radius: f32, subdivisions: u32) -> (Vec<Vertex3d>, Vec<u
                 normal,
                 tangent,
                 bi_tangent: bitangent,
+                ..Default::default()
             });
         }
     }

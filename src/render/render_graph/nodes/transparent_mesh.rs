@@ -74,10 +74,11 @@ impl Node for TransparentMeshNode {
             let light_layout = super::shared_mesh::get_or_create_light_layout(context);
             let camera_layout = context.backend.get_bind_group_layout("camera_bind_group_layout").unwrap();
             let bindless_layout = context.backend.get_bind_group_layout("bindless_bind_group_layout").unwrap();
+            let skin_layout = context.backend.get_bind_group_layout("skin_bind_group_layout").unwrap();
 
             let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("Transparent Mesh Layout"),
-                bind_group_layouts: &[Some(camera_layout), Some(&light_layout), Some(bindless_layout)],
+                bind_group_layouts: &[Some(camera_layout), Some(&light_layout), Some(bindless_layout), Some(skin_layout)],
                 immediate_size: 0,
             });
 
@@ -93,6 +94,7 @@ impl Node for TransparentMeshNode {
         }
 
         let (camera_bg, light_bg, bindless_bg) = super::shared_mesh::get_mesh_bind_groups(context);
+        let skin_bg = super::shared_mesh::get_skin_bind_group(context);
         let main_color = context.texture(&standard_resources::main_color());
         let main_depth = context.texture(&standard_resources::main_depth());
 
@@ -124,6 +126,7 @@ impl Node for TransparentMeshNode {
                 render_pass.set_bind_group(0, &camera_bg, &[offset]);
                 render_pass.set_bind_group(1, &light_bg, &[]);
                 render_pass.set_bind_group(2, &bindless_bg, &[]);
+                render_pass.set_bind_group(3, &skin_bg, &[]);
                 render_pass.set_vertex_buffer(0, allocator.vertex_buffer.slice(..));
                 render_pass.set_vertex_buffer(1, transparent_instance_buffer.buffer.slice(..));
                 render_pass.set_index_buffer(allocator.index_buffer.slice(..), wgpu::IndexFormat::Uint32);

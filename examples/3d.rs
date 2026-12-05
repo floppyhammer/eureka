@@ -162,6 +162,18 @@ fn main() {
             GlobalTransform::default(),
             AssetPending(asset_dir.join("models/mirror_cube/gltf/mirror_cube.gltf")),
         ));
+
+        // 卡通猫 (Toon Cat - 骨骼动画模型)
+        world.ecs.spawn((
+            Name("ToonCat".into()),
+            CTransform3d(Transform3d {
+                position: Vec3::new(-3.0, 0.5, 0.0),
+                scale: Vec3::splat(0.005),
+                ..Transform3d::default()
+            }),
+            GlobalTransform::default(),
+            AssetPending(asset_dir.join("models/toon_cat/scene.gltf")),
+        ));
     });
 
     // 添加自定义更新逻辑：3D 旋转

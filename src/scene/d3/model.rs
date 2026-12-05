@@ -1,3 +1,6 @@
+use crate::animation::{
+    SkeletalAnimationClip, SkeletalAnimationState, Skeleton, SkeletonNode, SkinData,
+};
 use crate::math::aabb::Aabb;
 use crate::math::transform::Transform3d;
 use crate::render::material::{MaterialCache, MaterialId, MaterialStandard};
@@ -21,6 +24,7 @@ pub struct RawMeshData {
     pub material_index: Option<usize>,
     pub aabb: Aabb,
     pub local_transform: Transform3d,
+    pub skin_index: Option<usize>,
 }
 
 #[derive(Clone)]
@@ -53,13 +57,19 @@ pub struct RawModelData {
     pub meshes: Vec<RawMeshData>,
     pub materials: Vec<RawMaterialData>,
     pub aabb: Aabb,
+    pub skeleton: Option<Skeleton>,
+    pub animations: Vec<SkeletalAnimationClip>,
 }
 
 pub struct Model {
     pub meshes: Vec<MeshId>,
     pub materials: Vec<Option<MaterialId>>,
     pub mesh_transforms: Vec<Transform3d>,
+    pub mesh_skins: Vec<Option<usize>>,
     pub aabb: Aabb,
+    pub skeleton: Option<Skeleton>,
+    pub animations: Vec<SkeletalAnimationClip>,
+    pub animation_state: SkeletalAnimationState,
 }
 
 /// 标记一个实体正在等待模型资产加载
@@ -72,8 +82,60 @@ impl Model {
             meshes: Vec::new(),
             materials: Vec::new(),
             mesh_transforms: Vec::new(),
+            mesh_skins: Vec::new(),
             aabb: Aabb::default(),
+            skeleton: None,
+            animations: Vec::new(),
+            animation_state: SkeletalAnimationState::default(),
         }
+    }
+
+    pub fn play_animation(&mut self, clip_index: usize, looping: bool) {
+        if clip_index < self.animations.len() {
+            self.animation_state.active_clip = Some(clip_index);
+            self.animation_state.time = 0.0;
+            self.animation_state.looping = looping;
+            self.animation_state.playing = true;
+        }
+    }
+
+    pub fn play_animation_by_name(&mut self, name: &str, looping: bool) -> bool {
+        if let Some(idx) = self.animations.iter().position(|a| a.name == name) {
+            self.play_animation(idx, looping);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn update_skeletal_animation(&mut self, dt: f32) {
+        let Some(skeleton) = self.skeleton.as_mut() else {
+            return;
+        };
+        if !self.animation_state.playing {
+            return;
+        }
+        let Some(clip_idx) = self.animation_state.active_clip else {
+            return;
+        };
+        let Some(clip) = self.animations.get(clip_idx) else {
+            return;
+        };
+
+        self.animation_state.time += dt * self.animation_state.speed;
+        if clip.duration > 1e-6 {
+            if self.animation_state.looping {
+                self.animation_state.time %= clip.duration;
+                if self.animation_state.time < 0.0 {
+                    self.animation_state.time += clip.duration;
+                }
+            } else if self.animation_state.time >= clip.duration {
+                self.animation_state.time = clip.duration;
+                self.animation_state.playing = false;
+            }
+        }
+
+        skeleton.evaluate(Some(clip), self.animation_state.time);
     }
 
     /// Pure CPU: Load and parse model data from disk.
@@ -166,6 +228,7 @@ impl Model {
                     },
                     tangent: [0.0; 3],
                     bi_tangent: [0.0; 3],
+                    ..Default::default()
                 });
             }
 
@@ -236,6 +299,7 @@ impl Model {
                 material_index: m.mesh.material_id,
                 aabb,
                 local_transform: Transform3d::default(),
+                skin_index: None,
             });
         }
 
@@ -243,6 +307,8 @@ impl Model {
             meshes: raw_meshes,
             materials: raw_materials,
             aabb: model_aabb,
+            skeleton: None,
+            animations: Vec::new(),
         })
     }
 
@@ -450,6 +516,56 @@ impl Model {
             alpha_mode: AlphaMode::Opaque,
         });
 
+        let mut skeleton_nodes = Vec::new();
+        let mut gltf_to_node = std::collections::HashMap::new();
+        for node in document.nodes() {
+            let (t, r, s) = node.transform().decomposed();
+            let idx = skeleton_nodes.len();
+            gltf_to_node.insert(node.index(), idx);
+            skeleton_nodes.push(SkeletonNode {
+                name: node.name().unwrap_or("").to_string(),
+                gltf_node_index: node.index(),
+                parent: None,
+                default_translation: Vec3::from_array(t),
+                default_rotation: Quat::from_array(r).normalize(),
+                default_scale: Vec3::from_array(s),
+            });
+        }
+        for node in document.nodes() {
+            let parent_idx = gltf_to_node[&node.index()];
+            for child in node.children() {
+                if let Some(&child_idx) = gltf_to_node.get(&child.index()) {
+                    skeleton_nodes[child_idx].parent = Some(parent_idx);
+                }
+            }
+        }
+
+        let mut skins: Vec<SkinData> = document
+            .skins()
+            .map(|skin| {
+                let joints: Vec<usize> = skin
+                    .joints()
+                    .filter_map(|j| gltf_to_node.get(&j.index()).copied())
+                    .collect();
+                let reader = skin.reader(|buffer| Some(&buffers[buffer.index()]));
+                let mut inverse_bind_matrices: Vec<Mat4> = reader
+                    .read_inverse_bind_matrices()
+                    .map(|iter| iter.map(|m| Mat4::from_cols_array_2d(&m)).collect())
+                    .unwrap_or_default();
+                inverse_bind_matrices.resize(joints.len(), Mat4::IDENTITY);
+                SkinData {
+                    joints,
+                    inverse_bind_matrices,
+                    mesh_node: None,
+                }
+            })
+            .collect();
+
+        let animations: Vec<SkeletalAnimationClip> = document
+            .animations()
+            .map(|anim| SkeletalAnimationClip::from_gltf(&anim, &buffers))
+            .collect();
+
         let mut raw_meshes = Vec::new();
         let mut model_aabb = Aabb::default();
         let mut first = true;
@@ -465,14 +581,24 @@ impl Model {
                     &mut first,
                     Mat4::IDENTITY,
                     default_material_index,
+                    &mut skins,
+                    &gltf_to_node,
                 );
             }
         }
+
+        let skeleton = if !skins.is_empty() {
+            Some(Skeleton::new(skeleton_nodes, skins, gltf_to_node))
+        } else {
+            None
+        };
 
         Ok(RawModelData {
             meshes: raw_meshes,
             materials: raw_materials,
             aabb: model_aabb,
+            skeleton,
+            animations,
         })
     }
 
@@ -485,6 +611,8 @@ impl Model {
         first: &mut bool,
         parent_transform: Mat4,
         default_material_index: usize,
+        skins: &mut [SkinData],
+        gltf_to_node: &std::collections::HashMap<usize, usize>,
     ) {
         let (translation, rotation, scale) = node.transform().decomposed();
         let local_mat = Mat4::from_scale_rotation_translation(
@@ -493,6 +621,13 @@ impl Model {
             Vec3::from_array(translation),
         );
         let world_mat = parent_transform * local_mat;
+
+        let skin_index = node.skin().map(|s| s.index());
+        if let Some(s_idx) = skin_index {
+            if let Some(skin) = skins.get_mut(s_idx) {
+                skin.mesh_node = gltf_to_node.get(&node.index()).copied();
+            }
+        }
 
         if let Some(mesh) = node.mesh() {
             for primitive in mesh.primitives() {
@@ -503,6 +638,8 @@ impl Model {
                     let mut normals = reader.read_normals();
                     let mut tex_coords = reader.read_tex_coords(0).map(|v| v.into_f32());
                     let mut tangents = reader.read_tangents();
+                    let mut joints = reader.read_joints(0).map(|j| j.into_u16());
+                    let mut weights = reader.read_weights(0).map(|w| w.into_f32());
 
                     for pos in positions {
                         let normal = normals
@@ -518,6 +655,22 @@ impl Model {
                             .and_then(|t| t.next())
                             .unwrap_or([1.0, 0.0, 0.0, 1.0]);
 
+                        let joint_indices = joints
+                            .as_mut()
+                            .and_then(|j| j.next())
+                            .map(|j| [j[0] as u32, j[1] as u32, j[2] as u32, j[3] as u32])
+                            .unwrap_or([0; 4]);
+                        let mut joint_weights = weights
+                            .as_mut()
+                            .and_then(|w| w.next())
+                            .unwrap_or([0.0; 4]);
+                        let w_sum: f32 = joint_weights.iter().sum();
+                        if w_sum > 1e-6 {
+                            for w in &mut joint_weights {
+                                *w /= w_sum;
+                            }
+                        }
+
                         let tangent_vec3 = [tangent[0], tangent[1], tangent[2]];
                         let bitangent = Vec3::from_array(normal)
                             .cross(Vec3::from_array(tangent_vec3))
@@ -529,6 +682,8 @@ impl Model {
                             uv,
                             tangent: tangent_vec3,
                             bi_tangent: bitangent.to_array(),
+                            joint_indices,
+                            joint_weights,
                         });
                     }
                 }
@@ -571,6 +726,7 @@ impl Model {
                     ),
                     aabb,
                     local_transform: transform,
+                    skin_index,
                 });
             }
         }
@@ -585,6 +741,8 @@ impl Model {
                 first,
                 world_mat,
                 default_material_index,
+                skins,
+                gltf_to_node,
             );
         }
     }
@@ -686,9 +844,20 @@ impl Model {
             self.materials
                 .push(m.material_index.map(|idx| material_ids[idx]));
             self.mesh_transforms.push(m.local_transform);
+            self.mesh_skins.push(m.skin_index);
         }
 
         self.aabb = raw.aabb;
+        self.skeleton = raw.skeleton;
+        self.animations = raw.animations;
+        if !self.animations.is_empty() {
+            self.animation_state.active_clip = Some(0);
+            self.animation_state.playing = true;
+            self.animation_state.looping = true;
+            if let (Some(skeleton), Some(clip)) = (self.skeleton.as_mut(), self.animations.first()) {
+                skeleton.evaluate(Some(clip), 0.0);
+            }
+        }
     }
 
     pub fn get_world_aabb(&self, transform: &Transform3d) -> Aabb {

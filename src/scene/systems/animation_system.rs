@@ -65,4 +65,9 @@ pub fn update_animations(ecs: &mut World, dt: f32) {
             }
         }
     }
+
+    // 更新所有带有骨骼动画的 Model
+    for model in ecs.query_mut::<&mut crate::scene::d3::Model>() {
+        model.update_skeletal_animation(dt);
+    }
 }

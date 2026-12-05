@@ -5,7 +5,7 @@ pub trait VertexBuffer {
 
 /// 3D vertex data sent to GPU.
 #[repr(C)]
-#[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
+#[derive(Copy, Clone, Debug, Default, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Vertex3d {
     pub(crate) position: [f32; 3],
     pub(crate) uv: [f32; 2],
@@ -13,6 +13,9 @@ pub struct Vertex3d {
 
     pub(crate) tangent: [f32; 3],
     pub(crate) bi_tangent: [f32; 3],
+
+    pub(crate) joint_indices: [u32; 4],
+    pub(crate) joint_weights: [f32; 4],
 }
 
 impl VertexBuffer for Vertex3d {
@@ -29,27 +32,39 @@ impl VertexBuffer for Vertex3d {
                 },
                 // UV.
                 wgpu::VertexAttribute {
-                    offset: std::mem::size_of::<[f32; 3]>() as wgpu::BufferAddress,
+                    offset: 12,
                     shader_location: 1,
                     format: wgpu::VertexFormat::Float32x2,
                 },
                 // Normal.
                 wgpu::VertexAttribute {
-                    offset: std::mem::size_of::<[f32; 5]>() as wgpu::BufferAddress,
+                    offset: 20,
                     shader_location: 2,
                     format: wgpu::VertexFormat::Float32x3,
                 },
                 // Tangent.
                 wgpu::VertexAttribute {
-                    offset: std::mem::size_of::<[f32; 8]>() as wgpu::BufferAddress,
+                    offset: 32,
                     shader_location: 3,
                     format: wgpu::VertexFormat::Float32x3,
                 },
                 // Bi-Tangent.
                 wgpu::VertexAttribute {
-                    offset: std::mem::size_of::<[f32; 11]>() as wgpu::BufferAddress,
+                    offset: 44,
                     shader_location: 4,
                     format: wgpu::VertexFormat::Float32x3,
+                },
+                // Joint Indices (up to 4 bones per vertex).
+                wgpu::VertexAttribute {
+                    offset: 56,
+                    shader_location: 14,
+                    format: wgpu::VertexFormat::Uint32x4,
+                },
+                // Joint Weights.
+                wgpu::VertexAttribute {
+                    offset: 72,
+                    shader_location: 15,
+                    format: wgpu::VertexFormat::Float32x4,
                 },
             ],
         }
