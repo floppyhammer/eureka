@@ -31,7 +31,7 @@ impl Default for ShadowConfig {
         Self {
             enabled: true,
             map_resolution: 2048,
-            cascade_count: 4,
+            cascade_count: crate::render::light::NUM_CASCADES as u32,
         }
     }
 }
@@ -159,7 +159,7 @@ impl RenderGraphConfig {
             shadow: ShadowConfig {
                 enabled: true,
                 map_resolution: 1024,
-                cascade_count: 2,
+                cascade_count: crate::render::light::NUM_CASCADES as u32,
             },
             ssao: SsaoConfig {
                 enabled: false,
@@ -195,7 +195,7 @@ impl RenderGraphConfig {
             shadow: ShadowConfig {
                 enabled: true,
                 map_resolution: 2048,
-                cascade_count: 4,
+                cascade_count: crate::render::light::NUM_CASCADES as u32,
             },
             ssao: SsaoConfig {
                 enabled: true,
@@ -231,7 +231,7 @@ impl RenderGraphConfig {
             shadow: ShadowConfig {
                 enabled: true,
                 map_resolution: 2048,
-                cascade_count: 4,
+                cascade_count: crate::render::light::NUM_CASCADES as u32,
             },
             ssao: SsaoConfig {
                 enabled: true,
@@ -267,7 +267,7 @@ impl RenderGraphConfig {
             shadow: ShadowConfig {
                 enabled: true,
                 map_resolution: 4096,
-                cascade_count: 4,
+                cascade_count: crate::render::light::NUM_CASCADES as u32,
             },
             ssao: SsaoConfig {
                 enabled: true,

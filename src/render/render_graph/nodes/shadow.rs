@@ -1,8 +1,10 @@
-use crate::math::frustum::Frustum;
 use crate::render::camera::{CameraType, CameraUniform};
 use crate::render::light::{CascadeUniform, NUM_CASCADES};
 use crate::render::render_backend::PreparedFrame;
-use crate::render::render_graph::{standard_resources, FrameContext, Node};
+use crate::render::render_graph::nodes::culling::{
+    create_cull_pipeline, get_or_create_cull_bind_group_layout, CullParams,
+};
+use crate::render::render_graph::{standard_resources, FrameContext, Node, SamplerKey};
 use crate::render::vertex::{Vertex3d, VertexBuffer};
 use crate::render::{create_render_pipeline, InstanceRaw};
 use glam::{Mat4, Vec3};
@@ -11,11 +13,15 @@ use wgpu::BufferAddress;
 
 pub struct ShadowNode {
     pipeline: Option<wgpu::RenderPipeline>,
+    cull_pipeline: Option<wgpu::ComputePipeline>,
 }
 
 impl Default for ShadowNode {
     fn default() -> Self {
-        Self { pipeline: None }
+        Self {
+            pipeline: None,
+            cull_pipeline: None,
+        }
     }
 }
 
@@ -36,6 +42,9 @@ impl Node for ShadowNode {
         let offset_unit = CameraUniform::get_uniform_offset_unit();
         let directional_shadow_camera_buffer_size = offset_unit * NUM_CASCADES as u32;
         let point_shadow_camera_buffer_size = offset_unit * (MAX_SHADOWED_POINT_LIGHTS * 6) as u32;
+        let metadata_buffer_size = (prepared.mesh_metadatas.len()
+            * size_of::<crate::render::mesh::MeshMetadata>())
+            as BufferAddress;
 
         crate::render::render_graph::resource::NodeResources::new()
             .input(
@@ -43,6 +52,22 @@ impl Node for ShadowNode {
                 ResourceSpec::buffer(
                     (prepared.extracted.skin_matrices.len().max(1) * size_of::<[[f32; 4]; 4]>())
                         as BufferAddress,
+                    wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                ),
+            )
+            .input(
+                standard_resources::global_instance_buffer(),
+                ResourceSpec::buffer(
+                    prepared.instance_buffer_size as BufferAddress,
+                    wgpu::BufferUsages::STORAGE
+                        | wgpu::BufferUsages::VERTEX
+                        | wgpu::BufferUsages::COPY_DST,
+                ),
+            )
+            .input(
+                standard_resources::mesh_metadata_buffer(),
+                ResourceSpec::buffer(
+                    metadata_buffer_size,
                     wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
                 ),
             )
@@ -90,6 +115,38 @@ impl Node for ShadowNode {
                 standard_resources::point_shadow_camera_buffer(),
                 ResourceSpec::buffer(
                     point_shadow_camera_buffer_size as BufferAddress,
+                    wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                ),
+            )
+            .internal(
+                standard_resources::shadow_cull_visible_instance_buffer(),
+                ResourceSpec::buffer(
+                    prepared.instance_buffer_size as BufferAddress,
+                    wgpu::BufferUsages::STORAGE
+                        | wgpu::BufferUsages::VERTEX
+                        | wgpu::BufferUsages::COPY_DST,
+                ),
+            )
+            .internal(
+                standard_resources::shadow_cull_indirect_buffer(),
+                ResourceSpec::buffer(
+                    prepared.indirect_buffer_size as BufferAddress,
+                    wgpu::BufferUsages::STORAGE
+                        | wgpu::BufferUsages::INDIRECT
+                        | wgpu::BufferUsages::COPY_DST,
+                ),
+            )
+            .internal(
+                standard_resources::shadow_indirect_template_buffer(),
+                ResourceSpec::buffer(
+                    prepared.indirect_buffer_size as BufferAddress,
+                    wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
+                ),
+            )
+            .internal(
+                standard_resources::shadow_cull_params_uniform(),
+                ResourceSpec::buffer(
+                    size_of::<CullParams>() as BufferAddress,
                     wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                 ),
             )
@@ -199,8 +256,6 @@ impl Node for ShadowNode {
 
         let cascade_uniform_buffer = context.buffer(&standard_resources::shadow_cascade_buffer());
 
-        let mut cascade_view_projs = [Mat4::IDENTITY; NUM_CASCADES];
-
         // Prepare directional shadow uniforms
         if let (Some(directional_light), Some(camera_idx)) =
             (&context.extracted.lights.directional_light, first_3d_cam)
@@ -303,7 +358,6 @@ impl Node for ShadowNode {
                 });
 
                 cascade_uniform.view_proj[i] = view_proj.to_cols_array_2d();
-                cascade_view_projs[i] = view_proj;
             }
 
             let directional_shadow_camera_buffer_size = offset_unit * NUM_CASCADES as u32;
@@ -442,15 +496,159 @@ impl Node for ShadowNode {
             return;
         }
 
-        let backend = &*context.backend;
-        let mesh_cache = backend.imported_mesh_cache.read().unwrap();
-        let mesh_allocator = backend.imported_mesh_allocator.read().unwrap();
+        let cull_bind_group_layout = get_or_create_cull_bind_group_layout(context);
+        if self.cull_pipeline.is_none() {
+            self.cull_pipeline = Some(create_cull_pipeline(
+                &context.render_context.device,
+                &cull_bind_group_layout,
+            ));
+        }
+
+        let total_instances = context.prepared.all_instances.len() as u32;
+        let shadow_indirect_template_buffer =
+            context.buffer(&standard_resources::shadow_indirect_template_buffer());
+        context.render_context.queue.write_buffer(
+            &shadow_indirect_template_buffer.buffer,
+            0,
+            bytemuck::cast_slice(&context.prepared.indirect_commands),
+        );
+
+        let shadow_cull_params_buffer =
+            context.buffer(&standard_resources::shadow_cull_params_uniform());
+        let cull_params = CullParams {
+            total_instances,
+            screen_width: 0,
+            screen_height: 0,
+            max_mip_level: 0,
+            depth_mode: 1, // Reverse-Z
+            use_hiz: 0,
+            frustum_only: 1, // Shadow pass: only frustum culling
+            _pad1: 0,
+        };
+        context.render_context.queue.write_buffer(
+            &shadow_cull_params_buffer.buffer,
+            0,
+            bytemuck::cast_slice(&[cull_params]),
+        );
+
         let global_instance_buffer = context.buffer(&standard_resources::global_instance_buffer());
+        let mesh_metadata_buffer = context.buffer(&standard_resources::mesh_metadata_buffer());
+        let shadow_cull_visible_instance_buffer =
+            context.buffer(&standard_resources::shadow_cull_visible_instance_buffer());
+        let shadow_cull_indirect_buffer =
+            context.buffer(&standard_resources::shadow_cull_indirect_buffer());
+        let hiz_view = context.backend.dummy_2d_view.clone();
+        let hiz_sampler = context.get_sampler(SamplerKey::nearest_clamp());
+
+        let create_shadow_cull_bg =
+            |context: &mut FrameContext,
+             camera_buf: &crate::render::render_graph::PooledBuffer,
+             label: &'static str| {
+                context.create_bind_group(
+                    "cull_bind_group_layout",
+                    vec![
+                        camera_buf.id,
+                        mesh_metadata_buffer.id,
+                        global_instance_buffer.id,
+                        shadow_cull_visible_instance_buffer.id,
+                        shadow_cull_indirect_buffer.id,
+                        shadow_cull_params_buffer.id,
+                        0u64,
+                    ],
+                    |ctx| {
+                        ctx.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                            layout: &cull_bind_group_layout,
+                            entries: &[
+                                wgpu::BindGroupEntry {
+                                    binding: 0,
+                                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                                        buffer: &camera_buf.buffer,
+                                        offset: 0,
+                                        size: Some(
+                                            wgpu::BufferSize::new(size_of::<CameraUniform>() as u64)
+                                                .unwrap(),
+                                        ),
+                                    }),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 1,
+                                    resource: mesh_metadata_buffer.buffer.as_entire_binding(),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 2,
+                                    resource: global_instance_buffer.buffer.as_entire_binding(),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 3,
+                                    resource: shadow_cull_visible_instance_buffer
+                                        .buffer
+                                        .as_entire_binding(),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 4,
+                                    resource: shadow_cull_indirect_buffer
+                                        .buffer
+                                        .as_entire_binding(),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 5,
+                                    resource: shadow_cull_params_buffer.buffer.as_entire_binding(),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 6,
+                                    resource: wgpu::BindingResource::TextureView(&hiz_view),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 7,
+                                    resource: wgpu::BindingResource::Sampler(&hiz_sampler),
+                                },
+                            ],
+                            label: Some(label),
+                        })
+                    },
+                )
+            };
+
+        let dir_shadow_cull_bg = create_shadow_cull_bg(
+            context,
+            &directional_shadow_camera_buffer,
+            "Directional Shadow Cull Bind Group",
+        );
+        let point_shadow_cull_bg = create_shadow_cull_bg(
+            context,
+            &point_shadow_camera_buffer,
+            "Point Shadow Cull Bind Group",
+        );
+
+        let indirect_buffer_size = context.prepared.indirect_buffer_size as BufferAddress;
+        let draw_count = context.prepared.draw_counts.first().copied().unwrap_or(0);
+        let has_directional_light = context.extracted.lights.directional_light.is_some();
+
+        let backend = &*context.backend;
+        let mesh_allocator = backend.imported_mesh_allocator.read().unwrap();
+        let shadow_pipeline = self.pipeline.as_ref().unwrap();
+        let cull_pipeline = self.cull_pipeline.as_ref().unwrap();
 
         let offset_unit = CameraUniform::get_uniform_offset_unit();
 
-        // Draw directional shadow (multiple passes)
+        // Draw directional shadow (multiple passes with GPU Frustum Culling + Indirect Draw)
         for cascade_idx in 0..NUM_CASCADES {
+            let dynamic_offset = (cascade_idx as u32) * offset_unit;
+            let should_draw = has_directional_light && total_instances > 0 && draw_count > 0;
+
+            if should_draw {
+                cull_shadow_view(
+                    context.encoder,
+                    cull_pipeline,
+                    &dir_shadow_cull_bg,
+                    &shadow_indirect_template_buffer.buffer,
+                    &shadow_cull_indirect_buffer.buffer,
+                    indirect_buffer_size,
+                    dynamic_offset,
+                    total_instances,
+                );
+            }
+
             let cascade_view = directional_shadow_map.get_view(&wgpu::TextureViewDescriptor {
                 label: Some("shadow cascade view"),
                 format: Some(Texture::DEPTH_FORMAT),
@@ -463,123 +661,145 @@ impl Node for ShadowNode {
                 array_layer_count: Some(1),
             });
 
-            let mut render_pass = context
-                .encoder
-                .begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some(
-                        format!("Directional Shadow Render Pass - Cascade {}", cascade_idx)
-                            .as_str(),
-                    ),
-                    color_attachments: &[],
-                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                        view: &cascade_view.0,
-                        depth_ops: Some(wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(0.0),
-                            store: wgpu::StoreOp::Store,
-                        }),
-                        stencil_ops: None,
-                    }),
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                    multiview_mask: None,
-                });
-
-            let dynamic_offset = (cascade_idx as u32) * offset_unit;
-            render_pass.set_bind_group(0, &directional_shadow_camera_bind_group, &[dynamic_offset]);
-            render_pass.set_bind_group(1, &skin_bg, &[]);
-
-            let frustum = Frustum::from_view_proj(cascade_view_projs[cascade_idx]);
-
-            let mut visible_indices = Vec::new();
-            if context.prepared.bvh.root.is_some() {
-                context.prepared.bvh.query(&frustum, &mut visible_indices);
-            } else {
-                visible_indices = (0..context.extracted.meshes.len()).collect();
-            }
-
-            render_pass.set_vertex_buffer(0, mesh_allocator.vertex_buffer.slice(..));
-            render_pass.set_vertex_buffer(1, global_instance_buffer.buffer.slice(..));
-            render_pass.set_index_buffer(
-                mesh_allocator.index_buffer.slice(..),
-                wgpu::IndexFormat::Uint32,
+            render_shadow_pass(
+                context.encoder,
+                &format!("Directional Shadow Render Pass - Cascade {}", cascade_idx),
+                &cascade_view.0,
+                shadow_pipeline,
+                &directional_shadow_camera_bind_group,
+                &skin_bg,
+                dynamic_offset,
+                &mesh_allocator,
+                &shadow_cull_visible_instance_buffer.buffer,
+                &shadow_cull_indirect_buffer.buffer,
+                draw_count,
+                should_draw,
             );
-
-            for info in &context.prepared.mesh_infos {
-                let mesh = mesh_cache.get(info.mesh_id).unwrap();
-
-                render_pass.set_pipeline(self.pipeline.as_ref().unwrap());
-                render_pass.draw_indexed(
-                    mesh.index_offset..mesh.index_offset + mesh.index_count,
-                    mesh.vertex_offset as i32,
-                    info.base_instance..info.base_instance + info.instance_count,
-                );
-            }
         }
 
-        // Draw point shadow
-        {
-            for light_layer_idx in 0..(context.extracted.lights.point_lights.len() * 6) {
-                if light_layer_idx >= MAX_SHADOWED_POINT_LIGHTS * 6 {
-                    break;
-                }
+        // Draw point shadow (GPU Frustum Culling + Indirect Draw)
+        let num_point_layers =
+            (context.extracted.lights.point_lights.len() * 6).min(MAX_SHADOWED_POINT_LIGHTS * 6);
+        for light_layer_idx in 0..num_point_layers {
+            let dynamic_offset = (light_layer_idx as u32) * offset_unit;
+            let should_draw = total_instances > 0 && draw_count > 0;
 
-                let psm_face_view = point_shadow_map.get_view(&wgpu::TextureViewDescriptor {
-                    label: Some("Point Shadow Face View"),
-                    format: Some(Texture::DEPTH_FORMAT),
-                    dimension: Some(wgpu::TextureViewDimension::D2),
-                    usage: Some(wgpu::TextureUsages::RENDER_ATTACHMENT),
-                    aspect: wgpu::TextureAspect::DepthOnly,
-                    base_mip_level: 0,
-                    mip_level_count: None,
-                    base_array_layer: light_layer_idx as u32,
-                    array_layer_count: Some(1),
-                });
-
-                let mut render_pass =
-                    context
-                        .encoder
-                        .begin_render_pass(&wgpu::RenderPassDescriptor {
-                            label: Some("Point Shadow Render Pass"),
-                            color_attachments: &[],
-                            depth_stencil_attachment: Some(
-                                wgpu::RenderPassDepthStencilAttachment {
-                                    view: &psm_face_view.0,
-                                    depth_ops: Some(wgpu::Operations {
-                                        load: wgpu::LoadOp::Clear(0.0),
-                                        store: wgpu::StoreOp::Store,
-                                    }),
-                                    stencil_ops: None,
-                                },
-                            ),
-                            timestamp_writes: None,
-                            occlusion_query_set: None,
-                            multiview_mask: None,
-                        });
-
-                let dynamic_offset = (light_layer_idx as u32) * offset_unit;
-                render_pass.set_bind_group(0, &point_shadow_camera_bind_group, &[dynamic_offset]);
-                render_pass.set_bind_group(1, &skin_bg, &[]);
-
-                render_pass.set_vertex_buffer(0, mesh_allocator.vertex_buffer.slice(..));
-                render_pass.set_vertex_buffer(1, global_instance_buffer.buffer.slice(..));
-                render_pass.set_index_buffer(
-                    mesh_allocator.index_buffer.slice(..),
-                    wgpu::IndexFormat::Uint32,
+            if should_draw {
+                cull_shadow_view(
+                    context.encoder,
+                    cull_pipeline,
+                    &point_shadow_cull_bg,
+                    &shadow_indirect_template_buffer.buffer,
+                    &shadow_cull_indirect_buffer.buffer,
+                    indirect_buffer_size,
+                    dynamic_offset,
+                    total_instances,
                 );
-
-                for info in &context.prepared.mesh_infos {
-                    let mesh = mesh_cache.get(info.mesh_id).unwrap();
-
-                    render_pass.set_pipeline(self.pipeline.as_ref().unwrap());
-                    render_pass.draw_indexed(
-                        mesh.index_offset..mesh.index_offset + mesh.index_count,
-                        mesh.vertex_offset as i32,
-                        info.base_instance..info.base_instance + info.instance_count,
-                    );
-                }
             }
+
+            let psm_face_view = point_shadow_map.get_view(&wgpu::TextureViewDescriptor {
+                label: Some("Point Shadow Face View"),
+                format: Some(Texture::DEPTH_FORMAT),
+                dimension: Some(wgpu::TextureViewDimension::D2),
+                usage: Some(wgpu::TextureUsages::RENDER_ATTACHMENT),
+                aspect: wgpu::TextureAspect::DepthOnly,
+                base_mip_level: 0,
+                mip_level_count: None,
+                base_array_layer: light_layer_idx as u32,
+                array_layer_count: Some(1),
+            });
+
+            render_shadow_pass(
+                context.encoder,
+                "Point Shadow Render Pass",
+                &psm_face_view.0,
+                shadow_pipeline,
+                &point_shadow_camera_bind_group,
+                &skin_bg,
+                dynamic_offset,
+                &mesh_allocator,
+                &shadow_cull_visible_instance_buffer.buffer,
+                &shadow_cull_indirect_buffer.buffer,
+                draw_count,
+                should_draw,
+            );
         }
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn cull_shadow_view(
+    encoder: &mut wgpu::CommandEncoder,
+    cull_pipeline: &wgpu::ComputePipeline,
+    cull_bind_group: &wgpu::BindGroup,
+    template_buffer: &wgpu::Buffer,
+    indirect_buffer: &wgpu::Buffer,
+    indirect_buffer_size: BufferAddress,
+    dynamic_offset: u32,
+    total_instances: u32,
+) {
+    encoder.copy_buffer_to_buffer(
+        template_buffer,
+        0,
+        indirect_buffer,
+        0,
+        indirect_buffer_size,
+    );
+
+    let mut compute_pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+        label: Some("Shadow Cull Compute Pass"),
+        timestamp_writes: None,
+    });
+    compute_pass.set_pipeline(cull_pipeline);
+    compute_pass.set_bind_group(0, cull_bind_group, &[dynamic_offset]);
+    compute_pass.dispatch_workgroups((total_instances + 63) / 64, 1, 1);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_shadow_pass(
+    encoder: &mut wgpu::CommandEncoder,
+    label: &str,
+    depth_view: &wgpu::TextureView,
+    pipeline: &wgpu::RenderPipeline,
+    camera_bind_group: &wgpu::BindGroup,
+    skin_bind_group: &wgpu::BindGroup,
+    dynamic_offset: u32,
+    mesh_allocator: &crate::render::mesh_allocator::MeshAllocator,
+    visible_instance_buffer: &wgpu::Buffer,
+    indirect_buffer: &wgpu::Buffer,
+    draw_count: u32,
+    should_draw: bool,
+) {
+    let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some(label),
+        color_attachments: &[],
+        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+            view: depth_view,
+            depth_ops: Some(wgpu::Operations {
+                load: wgpu::LoadOp::Clear(0.0),
+                store: wgpu::StoreOp::Store,
+            }),
+            stencil_ops: None,
+        }),
+        timestamp_writes: None,
+        occlusion_query_set: None,
+        multiview_mask: None,
+    });
+
+    if !should_draw {
+        return;
+    }
+
+    render_pass.set_pipeline(pipeline);
+    render_pass.set_bind_group(0, camera_bind_group, &[dynamic_offset]);
+    render_pass.set_bind_group(1, skin_bind_group, &[]);
+    render_pass.set_vertex_buffer(0, mesh_allocator.vertex_buffer.slice(..));
+    render_pass.set_vertex_buffer(1, visible_instance_buffer.slice(..));
+    render_pass.set_index_buffer(
+        mesh_allocator.index_buffer.slice(..),
+        wgpu::IndexFormat::Uint32,
+    );
+    render_pass.multi_draw_indexed_indirect(indirect_buffer, 0, draw_count);
 }
 
 fn wgpu_perspective(near: f32, _far: f32) -> Mat4 {

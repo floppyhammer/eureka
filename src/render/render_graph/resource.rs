@@ -490,6 +490,22 @@ pub mod standard_resources {
         ResourceId::new("cull_params_uniform")
     }
 
+    pub fn shadow_cull_visible_instance_buffer() -> BufferId {
+        ResourceId::new("shadow_cull_visible_instance_buffer")
+    }
+
+    pub fn shadow_cull_indirect_buffer() -> BufferId {
+        ResourceId::new("shadow_cull_indirect_buffer")
+    }
+
+    pub fn shadow_indirect_template_buffer() -> BufferId {
+        ResourceId::new("shadow_indirect_template_buffer")
+    }
+
+    pub fn shadow_cull_params_uniform() -> BufferId {
+        ResourceId::new("shadow_cull_params_uniform")
+    }
+
     pub fn hiz_depth_pyramid() -> TextureId {
         ResourceId::new("hiz_depth_pyramid")
     }

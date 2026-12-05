@@ -96,6 +96,7 @@ impl RenderGraphBuilder {
         graph.add_node_edge("light_culling", "mesh");
 
         if self.config.shadow.enabled {
+            graph.add_node_edge("prepare_instances", "shadow");
             graph.add_node_edge("shadow", "mesh");
         }
 

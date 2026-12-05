@@ -13,10 +13,143 @@ pub(crate) struct CullParams {
     pub screen_width: u32,
     pub screen_height: u32,
     pub max_mip_level: u32,
-    pub depth_mode: u32, // 0: Standard Depth, 1: Reverse-Z
-    pub use_hiz: u32,    // 0: Disable Hi-Z test, 1: Enable Hi-Z test
-    pub _pad0: u32,
+    pub depth_mode: u32,   // 0: Standard Depth, 1: Reverse-Z
+    pub use_hiz: u32,      // 0: Disable Hi-Z test, 1: Enable Hi-Z test
+    pub frustum_only: u32, // 0: Full culling pipeline, 1: Frustum culling only
     pub _pad1: u32,
+}
+
+/// 获取或创建共享的 GPU Culling BindGroupLayout。
+pub(crate) fn get_or_create_cull_bind_group_layout(
+    context: &mut FrameContext,
+) -> wgpu::BindGroupLayout {
+    if let Some(layout) = context
+        .backend
+        .get_bind_group_layout("cull_bind_group_layout")
+    {
+        return layout.clone();
+    }
+
+    let layout = context
+        .render_context
+        .device
+        .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: true,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: true },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: true },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: false },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 4,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: false },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 5,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 6,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 7,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::NonFiltering),
+                    count: None,
+                },
+            ],
+            label: Some("Cull Bind Group Layout"),
+        });
+
+    context
+        .backend
+        .add_bind_group_layout("cull_bind_group_layout", layout.clone());
+    layout
+}
+
+/// 创建 GPU Culling ComputePipeline。
+pub(crate) fn create_cull_pipeline(
+    device: &wgpu::Device,
+    cull_bind_group_layout: &wgpu::BindGroupLayout,
+) -> wgpu::ComputePipeline {
+    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("Cull Pipeline Layout"),
+        bind_group_layouts: &[Some(cull_bind_group_layout)],
+        immediate_size: 0,
+    });
+
+    let source = include_str!("../../../shaders/cull.wgsl").replace(
+        "#import eureka::camera::Camera",
+        crate::render::camera::CAMERA_STRUCT_WGSL,
+    );
+
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("Cull Shader"),
+        source: wgpu::ShaderSource::Wgsl(source.into()),
+    });
+
+    device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label: Some("Cull Pipeline"),
+        layout: Some(&pipeline_layout),
+        module: &shader,
+        entry_point: Some("main"),
+        cache: None,
+        compilation_options: Default::default(),
+    })
 }
 
 /// CullingNode 负责在 GPU 端实现高效的实例剔除 (Instance Culling)。
@@ -114,8 +247,6 @@ impl Node for CullingNode {
     }
 
     fn run(&mut self, context: &mut FrameContext) {
-        let device = &context.render_context.device;
-
         if context.prepared.instance_buffer_size == 0 {
             return;
         }
@@ -165,7 +296,7 @@ impl Node for CullingNode {
             max_mip_level,
             depth_mode: 1, // Reverse-Z
             use_hiz,
-            _pad0: 0,
+            frustum_only: 0,
             _pad1: 0,
         };
 
@@ -175,131 +306,12 @@ impl Node for CullingNode {
             bytemuck::cast_slice(&[cull_params]),
         );
 
-        let cull_bind_group_layout = context
-            .backend
-            .get_bind_group_layout("cull_bind_group_layout");
-
-        if cull_bind_group_layout.is_none() {
-            let cull_bind_group_layout =
-                device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                    entries: &[
-                        wgpu::BindGroupLayoutEntry {
-                            binding: 0,
-                            visibility: wgpu::ShaderStages::COMPUTE,
-                            ty: wgpu::BindingType::Buffer {
-                                ty: wgpu::BufferBindingType::Uniform,
-                                has_dynamic_offset: true,
-                                min_binding_size: None,
-                            },
-                            count: None,
-                        },
-                        wgpu::BindGroupLayoutEntry {
-                            binding: 1,
-                            visibility: wgpu::ShaderStages::COMPUTE,
-                            ty: wgpu::BindingType::Buffer {
-                                ty: wgpu::BufferBindingType::Storage { read_only: true },
-                                has_dynamic_offset: false,
-                                min_binding_size: None,
-                            },
-                            count: None,
-                        },
-                        wgpu::BindGroupLayoutEntry {
-                            binding: 2,
-                            visibility: wgpu::ShaderStages::COMPUTE,
-                            ty: wgpu::BindingType::Buffer {
-                                ty: wgpu::BufferBindingType::Storage { read_only: true },
-                                has_dynamic_offset: false,
-                                min_binding_size: None,
-                            },
-                            count: None,
-                        },
-                        wgpu::BindGroupLayoutEntry {
-                            binding: 3,
-                            visibility: wgpu::ShaderStages::COMPUTE,
-                            ty: wgpu::BindingType::Buffer {
-                                ty: wgpu::BufferBindingType::Storage { read_only: false },
-                                has_dynamic_offset: false,
-                                min_binding_size: None,
-                            },
-                            count: None,
-                        },
-                        wgpu::BindGroupLayoutEntry {
-                            binding: 4,
-                            visibility: wgpu::ShaderStages::COMPUTE,
-                            ty: wgpu::BindingType::Buffer {
-                                ty: wgpu::BufferBindingType::Storage { read_only: false },
-                                has_dynamic_offset: false,
-                                min_binding_size: None,
-                            },
-                            count: None,
-                        },
-                        wgpu::BindGroupLayoutEntry {
-                            binding: 5,
-                            visibility: wgpu::ShaderStages::COMPUTE,
-                            ty: wgpu::BindingType::Buffer {
-                                ty: wgpu::BufferBindingType::Uniform,
-                                has_dynamic_offset: false,
-                                min_binding_size: None,
-                            },
-                            count: None,
-                        },
-                        wgpu::BindGroupLayoutEntry {
-                            binding: 6,
-                            visibility: wgpu::ShaderStages::COMPUTE,
-                            ty: wgpu::BindingType::Texture {
-                                sample_type: wgpu::TextureSampleType::Float { filterable: false },
-                                view_dimension: wgpu::TextureViewDimension::D2,
-                                multisampled: false,
-                            },
-                            count: None,
-                        },
-                        wgpu::BindGroupLayoutEntry {
-                            binding: 7,
-                            visibility: wgpu::ShaderStages::COMPUTE,
-                            ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::NonFiltering),
-                            count: None,
-                        },
-                    ],
-                    label: Some("Cull Bind Group Layout"),
-                });
-
-            context
-                .backend
-                .add_bind_group_layout("cull_bind_group_layout", cull_bind_group_layout);
-        }
-
-        let cull_bind_group_layout = context
-            .backend
-            .get_bind_group_layout("cull_bind_group_layout")
-            .unwrap()
-            .clone();
+        let cull_bind_group_layout = get_or_create_cull_bind_group_layout(context);
 
         if self.pipeline.is_none() {
-            let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("Cull Pipeline Layout"),
-                bind_group_layouts: &[Some(&cull_bind_group_layout)],
-                immediate_size: 0,
-            });
-
-            let source = include_str!("../../../shaders/cull.wgsl").replace(
-                "#import eureka::camera::Camera",
-                crate::render::camera::CAMERA_STRUCT_WGSL,
-            );
-
-            let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some("Cull Shader"),
-                source: wgpu::ShaderSource::Wgsl(source.into()),
-            });
-
-            self.pipeline = Some(device.create_compute_pipeline(
-                &wgpu::ComputePipelineDescriptor {
-                    label: Some("Cull Pipeline"),
-                    layout: Some(&pipeline_layout),
-                    module: &shader,
-                    entry_point: Some("main"),
-                    cache: None,
-                    compilation_options: Default::default(),
-                },
+            self.pipeline = Some(create_cull_pipeline(
+                &context.render_context.device,
+                &cull_bind_group_layout,
             ));
         }
 

@@ -7,7 +7,7 @@ struct CullParams {
     max_mip_level: u32,
     depth_mode: u32,    // 0: Standard Depth (0=Near, 1=Far), 1: Reverse-Z
     use_hiz: u32,       // 0: Disable Hi-Z test, 1: Enable Hi-Z test
-    _pad0: u32,
+    frustum_only: u32,  // 0: Full culling pipeline, 1: Frustum culling only (e.g. Shadow Pass)
     _pad1: u32,
 }
 
@@ -212,13 +212,15 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     if (!passes_frustum_culling(world_center, radius, planes)) {
         return;
     }
-    // 2. 法线锥背面剔除 (Early Exit)
-    if (!passes_normal_cone_culling(m_meta, instance, camera.view_pos.xyz, world_center)) {
-        return;
-    }
-    // 3. Hi-Z 遮挡剔除 (Early Exit)
-    if (!passes_hiz_occlusion_culling(m_meta, model)) {
-        return;
+    if (params.frustum_only == 0u) {
+        // 2. 法线锥背面剔除 (Early Exit)
+        if (!passes_normal_cone_culling(m_meta, instance, camera.view_pos.xyz, world_center)) {
+            return;
+        }
+        // 3. Hi-Z 遮挡剔除 (Early Exit)
+        if (!passes_hiz_occlusion_culling(m_meta, model)) {
+            return;
+        }
     }
 
     let out_idx = atomicAdd(&indirect_commands[mesh_idx].instance_count, 1u);
