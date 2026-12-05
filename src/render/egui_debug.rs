@@ -426,6 +426,15 @@ impl EguiMain {
                         }
                         ui.separator();
 
+                        ui.heading("Debug / Gizmos");
+                        if ui
+                            .checkbox(&mut config.show_grid, "Show Infinite Grid")
+                            .changed()
+                        {
+                            *config_changed = true;
+                        }
+                        ui.separator();
+
                         ui.heading("Volumetric Lighting");
                         if ui
                             .checkbox(&mut config.volumetric.enabled, "Enabled")
@@ -957,7 +966,7 @@ impl EguiMain {
                             .unwrap_or_else(|| "Unknown Step".to_string());
 
                         let mut deselect = false;
-                        egui::Area::new(egui::Id::new("node_detail_popup"))
+                        egui::Area::new(egui::Id::unique("node_detail_popup"))
                             .fixed_pos(canvas_rect.left_bottom() + egui::vec2(10.0, -120.0))
                             .show(ctx, |ui| {
                                 egui::Frame::popup(ui.style()).fill(egui::Color32::from_rgba_unmultiplied(20, 24, 30, 240)).show(ui, |ui| {

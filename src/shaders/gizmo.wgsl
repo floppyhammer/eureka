@@ -116,10 +116,14 @@ fn fs_main_grid(in: GridOutput) -> FragOut {
 
     let clip = camera.view_proj * vec4<f32>(pos.xyz, 1.0);
     let depth = clip.z / clip.w;
-    let fading = 1.0 - t;
+    let fading = max(0.0, 1.0 - t);
+
+    if (t <= 0.0 || fading <= 0.0) {
+        discard;
+    }
 
     // Two grids, one with axes drawn.
-    let color = (grid(pos, 1.0, false) + grid(pos, 0.1, true)) * f32(t > 0.0);
+    let color = grid(pos, 1.0, false) + grid(pos, 0.1, true);
 
     return FragOut(depth, color * fading);
 }

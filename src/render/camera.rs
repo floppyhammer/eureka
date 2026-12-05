@@ -1,4 +1,3 @@
-use crate::render::render_graph::BufferKey;
 use glam::Mat4;
 
 /// This only manages CPU resources.
@@ -19,17 +18,6 @@ impl ExtractedCameras {
     pub(crate) fn add(&mut self, camera_type: CameraType, uniform: CameraUniform) {
         self.types.push(camera_type);
         self.uniforms.push(uniform);
-    }
-
-    pub fn get_buffer_key(&self) -> BufferKey {
-        let camera_count = self.uniforms.len();
-        let offset_unit = CameraUniform::get_uniform_offset_unit();
-        let buffer_size = offset_unit * camera_count as u32;
-
-        BufferKey {
-            size: buffer_size as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-        }
     }
 }
 

@@ -1,7 +1,7 @@
 use crate::render::camera::CameraUniform;
 use crate::render::create_render_pipeline_with_depth_compare;
 use crate::render::render_backend::PreparedFrame;
-use crate::render::render_graph::{standard_resources, FrameContext, Node, PooledBuffer};
+use crate::render::render_graph::{standard_resources, FrameContext, Node};
 use crate::render::sprite::ExtractedSprite2d;
 use crate::render::vertex::{Vertex2d, VertexBuffer};
 use crate::render::Texture;
@@ -333,10 +333,4 @@ pub(crate) const QUAD_VERTEX_POSITIONS: [Vec2; 4] = [
 pub struct SpriteBatch {
     pub(crate) index_range: Range<u32>,
     pub(crate) camera_index: u32,
-}
-
-pub struct PreparedSprites {
-    vertex_buffer: Option<PooledBuffer>,
-    index_buffer: Option<PooledBuffer>,
-    batches: Vec<SpriteBatch>,
 }

@@ -2,13 +2,10 @@ use crate::render::{RenderContext, Texture, TextureCache, TextureId};
 use allsorts::pathfinder_geometry::rect::RectI;
 use allsorts::pathfinder_geometry::vector::Vector2I;
 use fontdue;
-use glam::{IVec2, UVec2, Vec4};
+use glam::{IVec2, UVec2};
 use image::{DynamicImage, Luma};
 use std::cmp::{max, min};
 use std::collections::HashMap;
-use std::fs;
-use std::fs::File;
-use std::io::Read;
 use std::ops::Range;
 use std::sync::Arc;
 use std::time::Instant;
@@ -34,32 +31,15 @@ pub enum Script {
     Devanagari,
 }
 
-#[derive(Clone)]
-pub(crate) struct UnicodeCharacter {
-    // Char in Rust takes 4 bytes. It represents a Unicode scalar value.
-    codepoint: char,
-    script: rustybuzz::Script,
-}
-
 /// A glyph may consist of multiple unicode characters (i.e. ligatures).
 /// Possible scenarios (currently):
 /// 1. One glyph <=> 1 character.
 /// 2. One glyph <=> multiple characters.
 #[derive(Clone)]
 pub(crate) struct Glyph {
-    /// Unique ID specific to a font.
-    ///
-    /// Codepoint cannot be used as a unique key in the font atlas image due to ligature.
-    /// For example, ر in مر and ر in م ر obviously have different glyphs.
-    pub(crate) index: u16,
-    /// Text of this glyph. For debugging reason.
-    text: String,
-    unicode_characters: Vec<UnicodeCharacter>,
     /// Glyph's baseline origin in its bitmap.
     pub(crate) offset: IVec2,
     pub(crate) bitmap_size: IVec2,
-    /// Local bbox w.r.t. baseline.
-    pub(crate) bounds: Vec4,
     /// X advance.
     pub(crate) x_adv: i32,
     /// Region in the font atlas. None means there's no such a glyph in this font.
@@ -122,32 +102,6 @@ pub(crate) struct DynamicFont {
 }
 
 impl DynamicFont {
-    /// Load font from a file.
-    pub(crate) fn load_from_file(
-        path: &str,
-        render_server: &RenderContext,
-        imported_texture_cache: &mut TextureCache,
-        mode: FontMode,
-    ) -> Self {
-        let mut f = File::open(path).expect("No font file found!");
-        let metadata = fs::metadata(path).expect("Unable to read font file metadata!");
-        let mut buffer = vec![0; metadata.len() as usize];
-        f.read(&mut buffer).expect("Font buffer overflow!");
-
-        let font = Arc::new(Font::from_bytes(buffer));
-        Self::new(font, render_server, imported_texture_cache, mode)
-    }
-
-    pub(crate) fn load_from_memory(
-        buffer: Vec<u8>,
-        render_server: &RenderContext,
-        imported_texture_cache: &mut TextureCache,
-        mode: FontMode,
-    ) -> Self {
-        let font = Arc::new(Font::from_bytes(buffer));
-        Self::new(font, render_server, imported_texture_cache, mode)
-    }
-
     pub(crate) fn new(
         font: Arc<Font>,
         render_server: &RenderContext,
@@ -433,14 +387,6 @@ impl DynamicFont {
                     let _run_bytes = run_text.bytes().collect::<Vec<u8>>();
                     let glyph_text = run_text[cluster_range.clone()].to_string();
 
-                    let mut unicode_characters = vec![];
-                    for c in glyph_text.chars() {
-                        unicode_characters.push(UnicodeCharacter {
-                            codepoint: c,
-                            script,
-                        })
-                    }
-
                     let mut glyph_break_property = BreakClass::Unknown;
                     if glyph_text.chars().last().is_some() {
                         glyph_break_property =
@@ -543,19 +489,10 @@ impl DynamicFont {
                             max(self.max_height_of_current_row, final_height as u32);
 
                         glyph = Glyph {
-                            index,
-                            text: glyph_text,
-                            unicode_characters,
                             offset: IVec2::new(final_metrics.xmin, -final_metrics.ymin),
                             bitmap_size: IVec2::new(
                                 final_metrics.width as i32,
                                 final_metrics.height as i32,
-                            ),
-                            bounds: Vec4::new(
-                                final_metrics.bounds.xmin,
-                                final_metrics.bounds.ymin,
-                                final_metrics.bounds.xmin + final_metrics.bounds.width,
-                                final_metrics.bounds.ymin + final_metrics.bounds.height,
                             ),
                             x_adv: (pos.x_advance as f32 * self.size as f32 / units_per_em as f32)
                                 .round() as i32,
@@ -567,17 +504,8 @@ impl DynamicFont {
                     } else {
                         region = None;
                         glyph = Glyph {
-                            index,
-                            text: glyph_text,
-                            unicode_characters,
                             offset: IVec2::new(metrics.xmin, -metrics.ymin),
                             bitmap_size: IVec2::new(metrics.width as i32, metrics.height as i32),
-                            bounds: Vec4::new(
-                                metrics.bounds.xmin,
-                                metrics.bounds.ymin,
-                                metrics.bounds.xmin + metrics.bounds.width,
-                                metrics.bounds.ymin + metrics.bounds.height,
-                            ),
                             x_adv: (pos.x_advance as f32 * self.size as f32 / units_per_em as f32)
                                 .round() as i32,
                             region,
@@ -647,7 +575,6 @@ fn generate_sdf(
             let is_inside = current_coverage > 0.5;
 
             let mut min_dist_sq = spread * spread;
-            let mut found = false;
 
             // 搜索最近的异侧像素
             for dy in -search_radius..=search_radius {
@@ -668,7 +595,6 @@ fn generate_sdf(
 
                         if dist_sq < min_dist_sq {
                             min_dist_sq = dist_sq;
-                            found = true;
                         }
                     }
                 }

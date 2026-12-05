@@ -6,10 +6,9 @@ use crate::render::render_world::Extracted;
 use crate::render::sky::{prepare_sky, SkyImportedResources};
 use crate::render::sprite::ExtractedSprite2d;
 use crate::render::{
-    ExtractedMesh, Instance, InstanceRaw, MeshCache, MeshId, MeshInstanceInfo, MeshMetadata,
+    ExtractedMesh, Instance, InstanceRaw, MeshCache, MeshId, MeshMetadata,
     RenderContext, TextureCache, TextureId,
 };
-use crate::scene::Bvh;
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
@@ -17,21 +16,13 @@ pub struct PreparedFrame {
     pub(crate) extracted: Extracted,
     // Prepare materials ---------
     pub(crate) texture_index_map: HashMap<TextureId, u32>,
-    pub(crate) material_index_map: HashMap<MaterialId, u32>,
     pub(crate) material_uniforms: Vec<MaterialUniform>,
     pub(crate) bindless_texture_ids: Vec<TextureId>,
-    // ---------------------------
-    // Mesh -------------------
-    pub(crate) opaque_meshes: Vec<ExtractedMesh>,
-    pub(crate) transparent_meshes: Vec<ExtractedMesh>,
-    pub(crate) bvh: Bvh,
     // ---------------------------
     // Opaque Mesh instances (GPU Culling Path) -------------------
     pub(crate) all_instances: Vec<InstanceRaw>,
     pub(crate) prev_models: Vec<[[f32; 4]; 4]>,
-    pub(crate) mesh_id_to_index: HashMap<MeshId, u32>,
     pub(crate) draw_counts: Vec<u32>,
-    pub(crate) mesh_infos: Vec<MeshInstanceInfo>,
     pub(crate) mesh_metadatas: Vec<MeshMetadata>,
     pub(crate) indirect_commands: Vec<wgpu::util::DrawIndexedIndirectArgs>,
     pub(crate) instance_buffer_size: usize,
@@ -71,11 +62,8 @@ pub struct RenderBackend {
     /// 渲染图，各帧共享
     pub(crate) render_graph: RenderGraph,
     // 保存一些各帧共享的资源
-    pub(crate) dummy_2d_texture: Arc<wgpu::Texture>,
     pub(crate) dummy_2d_view: wgpu::TextureView,
-    pub(crate) dummy_cube_texture: Arc<wgpu::Texture>,
     pub(crate) dummy_cube_view: wgpu::TextureView,
-    pub(crate) dummy_3d_texture: Arc<wgpu::Texture>,
     pub(crate) dummy_3d_view: wgpu::TextureView,
     // 共享缓存
     pub(crate) imported_texture_cache: Arc<RwLock<TextureCache>>,
@@ -250,11 +238,8 @@ impl RenderBackend {
             egui_backend_renderer,
             active_config,
             active_has_3d,
-            dummy_2d_texture: Arc::new(dummy_2d_texture),
             dummy_2d_view,
-            dummy_cube_texture: Arc::new(dummy_cube_texture),
             dummy_cube_view,
-            dummy_3d_texture: Arc::new(dummy_3d_texture),
             dummy_3d_view,
             render_graph,
             sky_imported_resources,
@@ -588,31 +573,13 @@ impl RenderBackend {
             }
         }
 
-        // Prepare 3D mesh BVH (only for opaque meshes)
         let mesh_cache = self.imported_mesh_cache.read().unwrap();
-        let opaque_bvh = if !opaque_meshes.is_empty() {
-            let bvh_objects: Vec<_> = opaque_meshes
-                .iter()
-                .enumerate()
-                .filter_map(|(i, ext)| {
-                    mesh_cache
-                        .get(ext.mesh_id)
-                        .map(|mesh| (mesh.aabb.transform(&ext.transform), i))
-                })
-                .collect();
-
-            Bvh::build(bvh_objects)
-        } else {
-            Bvh::default()
-        };
 
         // 1. Prepare Opaque Instances (GPU Culling Path)
         let (
             all_instances,
             prev_models,
-            mesh_id_to_index,
             draw_counts,
-            mesh_infos,
             mesh_metadatas,
             indirect_commands,
             instance_buffer_size,
@@ -622,8 +589,6 @@ impl RenderBackend {
         } else {
             (
                 vec![],
-                vec![],
-                Default::default(),
                 vec![],
                 vec![],
                 vec![],
@@ -715,22 +680,6 @@ impl RenderBackend {
 
         drop(mesh_cache);
 
-        // 6.5 Re-include MASKED transparent meshes for SSAO (normal pre-pass)
-        let mut ssao_meshes = opaque_meshes.clone();
-        // ... (SSAO 逻辑保持不变)
-        {
-            let material_cache = self.imported_material_cache.read().unwrap();
-            for mesh in &transparent_meshes {
-                if let Some(mat_id) = mesh.material_id {
-                    if let Some(mat) = material_cache.get(&mat_id) {
-                        if mat.alpha_mode == crate::render::material::AlphaMode::Mask {
-                            ssao_meshes.push(*mesh);
-                        }
-                    }
-                }
-            }
-        }
-
         // 准备天空盒的永驻资源
         if let Some(sky) = &extracted.sky {
             prepare_sky(
@@ -743,17 +692,11 @@ impl RenderBackend {
         PreparedFrame {
             extracted: extracted.clone(),
             texture_index_map,
-            material_index_map,
             material_uniforms,
             bindless_texture_ids,
-            opaque_meshes: ssao_meshes,
-            transparent_meshes,
-            bvh: opaque_bvh,
             all_instances,
             prev_models,
-            mesh_id_to_index,
             draw_counts,
-            mesh_infos,
             mesh_metadatas,
             indirect_commands,
             instance_buffer_size,
@@ -856,9 +799,7 @@ impl RenderBackend {
     ) -> (
         Vec<InstanceRaw>,
         Vec<[[f32; 4]; 4]>,
-        HashMap<MeshId, u32>,
         Vec<u32>,
-        Vec<MeshInstanceInfo>,
         Vec<MeshMetadata>,
         Vec<wgpu::util::DrawIndexedIndirectArgs>,
         usize,
@@ -897,9 +838,6 @@ impl RenderBackend {
         let mut mesh_metadatas = Vec::new();
         let mut indirect_commands = Vec::new();
 
-        let mut mesh_id_to_index: HashMap<MeshId, u32> = HashMap::new();
-        let mut mesh_infos: Vec<MeshInstanceInfo> = Vec::new();
-
         // 给所有网格的实例安排在同一个连续的实例数组/缓冲区中时，记录每个网格实例段的起始位置。
         let mut current_base_instance = 0u32;
 
@@ -916,14 +854,6 @@ impl RenderBackend {
 
             // 同一网格的所有实例
             let instances = &grouped_instances[&mesh_id];
-
-            mesh_id_to_index.insert(mesh_id, mesh_metadatas.len() as u32);
-
-            mesh_infos.push(MeshInstanceInfo {
-                mesh_id,
-                base_instance: current_base_instance,
-                instance_count: instances.len() as u32,
-            });
 
             mesh_metadatas.push(MeshMetadata {
                 aabb_min: mesh.aabb.min.extend(0.0).to_array(),
@@ -957,9 +887,7 @@ impl RenderBackend {
         (
             all_instances,
             prev_models,
-            mesh_id_to_index,
             draw_counts,
-            mesh_infos,
             mesh_metadatas,
             indirect_commands,
             instance_buffer_size,

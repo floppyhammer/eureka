@@ -1,6 +1,5 @@
 pub(crate) mod atlas;
 pub(crate) mod egui_debug;
-pub(crate) mod gizmo;
 pub(crate) mod light;
 pub(crate) mod mesh;
 pub(crate) mod mesh_allocator;
@@ -19,4 +18,3 @@ mod render_backend;
 pub mod render_world;
 pub(crate) mod sky;
 pub(crate) mod sprite;
-pub(crate) mod view;

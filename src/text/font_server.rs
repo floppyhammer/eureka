@@ -1,6 +1,5 @@
 use crate::asset::AssetServer;
 use crate::math::rect_to_vec4;
-use crate::math::transform::Transform2d;
 use crate::render::atlas::{Atlas, AtlasInstance};
 use crate::render::{RenderContext, TextureCache};
 use crate::text::{DynamicFont, FONT_ATLAS_SIZE};
@@ -108,10 +107,6 @@ impl FontServer {
         }
     }
 
-    pub(crate) fn get_default_font(&self) -> Option<&DynamicFont> {
-        self.fonts.get("default")
-    }
-
     pub(crate) fn get_atlas(
         &mut self,
         text: &str,
@@ -130,7 +125,6 @@ impl FontServer {
                 return Atlas {
                     texture: None,
                     instances: vec![],
-                    texture_size: (FONT_ATLAS_SIZE, FONT_ATLAS_SIZE),
                 };
             }
         };
@@ -175,7 +169,6 @@ impl FontServer {
         Atlas {
             texture: Some(font.atlas_texture),
             instances,
-            texture_size: (FONT_ATLAS_SIZE, FONT_ATLAS_SIZE),
         }
     }
 }

@@ -1,8 +1,8 @@
 use crate::render::render_graph::config::{AntiAliasingMode, RenderGraphConfig};
 use crate::render::render_graph::graph::RenderGraph;
 use crate::render::render_graph::nodes::{
-    BloomNode, ClearNode, CullingNode, DebugViewmodeNode, DepthPyramidNode, FxaaNode, IBLNode,
-    IndirectApplyNode, LightCullingNode, MeshNode, PrePassNode, PrepareInstancesNode,
+    BloomNode, ClearNode, CullingNode, DebugViewmodeNode, DepthPyramidNode, FxaaNode, GizmoNode,
+    IBLNode, IndirectApplyNode, LightCullingNode, MeshNode, PrePassNode, PrepareInstancesNode,
     PrepareMaterialsNode, PrepareViewNode, ShadowNode, SkyboxNode, SpriteNode, SsaoNode, SsgiNode,
     SsrNode, TaaNode, ToneMappingNode, TransparentMeshNode, VolumetricApplyNode, VolumetricNode,
 };
@@ -106,6 +106,12 @@ impl RenderGraphBuilder {
             graph.add_node_edge("ssao", "mesh");
         }
 
+        if self.config.show_grid {
+            graph.add_node("gizmo", GizmoNode::default());
+            graph.add_node_edge("prepare_view", "gizmo");
+            graph.add_node_edge("mesh", "gizmo");
+        }
+
         if self.config.volumetric.enabled {
             graph.add_node_edge("prepare_view", "volumetric");
             graph.add_node_edge("light_culling", "volumetric");
@@ -113,8 +119,14 @@ impl RenderGraphBuilder {
                 graph.add_node_edge("shadow", "volumetric");
             }
             graph.add_node_edge("volumetric", "volumetric_apply");
-            graph.add_node_edge("mesh", "volumetric_apply");
+            if self.config.show_grid {
+                graph.add_node_edge("gizmo", "volumetric_apply");
+            } else {
+                graph.add_node_edge("mesh", "volumetric_apply");
+            }
             graph.add_node_edge("volumetric_apply", "transparent_mesh");
+        } else if self.config.show_grid {
+            graph.add_node_edge("gizmo", "transparent_mesh");
         } else {
             graph.add_node_edge("mesh", "transparent_mesh");
         }

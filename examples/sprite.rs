@@ -122,7 +122,7 @@ fn main() {
         }
 
         // 2. 让摆动父节点上下移动
-        for transform in world
+        for _transform in world
             .ecs
             .query_mut::<&mut CTransform2d>()
             .with::<&Name>()

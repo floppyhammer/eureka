@@ -6,7 +6,7 @@ use crate::render::render_graph::{
     ResourceLifetime, ResourceSpec, VirtualResource,
 };
 use crate::render::RenderContext;
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 
 /// A Bevy-like Render Graph that manages rendering nodes and their execution order.
 pub struct RenderGraph {
@@ -19,7 +19,6 @@ pub struct RenderGraph {
 
 struct NodeState {
     node: Box<dyn Node>,
-    name: String,
 }
 
 impl Default for RenderGraph {
@@ -65,7 +64,6 @@ impl RenderGraph {
             name.clone(),
             NodeState {
                 node: Box::new(node),
-                name: name.clone(),
             },
         );
         self.dependencies.entry(name).or_default();
@@ -425,17 +423,11 @@ impl RenderGraph {
         let prepared = crate::render::render_backend::PreparedFrame {
             extracted: Default::default(),
             texture_index_map: Default::default(),
-            material_index_map: Default::default(),
             material_uniforms: Default::default(),
             bindless_texture_ids: Default::default(),
-            opaque_meshes: Default::default(),
-            transparent_meshes: Default::default(),
-            bvh: Default::default(),
             all_instances: Default::default(),
             prev_models: Default::default(),
-            mesh_id_to_index: Default::default(),
             draw_counts: Default::default(),
-            mesh_infos: Default::default(),
             mesh_metadatas: Default::default(),
             indirect_commands: Default::default(),
             instance_buffer_size: 0,
@@ -464,17 +456,11 @@ impl RenderGraph {
         let prepared = crate::render::render_backend::PreparedFrame {
             extracted: Default::default(),
             texture_index_map: Default::default(),
-            material_index_map: Default::default(),
             material_uniforms: Default::default(),
             bindless_texture_ids: Default::default(),
-            opaque_meshes: Default::default(),
-            transparent_meshes: Default::default(),
-            bvh: Default::default(),
             all_instances: Default::default(),
             prev_models: Default::default(),
-            mesh_id_to_index: Default::default(),
             draw_counts: Default::default(),
-            mesh_infos: Default::default(),
             mesh_metadatas: Default::default(),
             indirect_commands: Default::default(),
             instance_buffer_size: 0,

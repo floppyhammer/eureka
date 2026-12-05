@@ -227,15 +227,6 @@ pub enum VirtualResource {
     Buffer(PooledBuffer),
 }
 
-impl VirtualResource {
-    pub fn id(&self) -> u64 {
-        match self {
-            VirtualResource::Texture(t) => t.id,
-            VirtualResource::Buffer(b) => b.id,
-        }
-    }
-}
-
 /// 资源规格（用于创建资源时的参数）
 #[derive(Debug, Clone)]
 pub enum ResourceSpec {
@@ -478,10 +469,6 @@ pub mod standard_resources {
         ResourceId::new("cull_indirect_buffer")
     }
 
-    pub fn prepass_indirect_buffer() -> BufferId {
-        ResourceId::new("prepass_indirect_buffer")
-    }
-
     pub fn transparent_instance_buffer() -> BufferId {
         ResourceId::new("transparent_instance_buffer")
     }
@@ -602,10 +589,6 @@ pub mod standard_resources {
 
     pub fn ssr_combined() -> TextureId {
         ResourceId::new("ssr_combined")
-    }
-
-    pub fn ssr_history() -> TextureId {
-        ResourceId::new("ssr_history")
     }
 
     pub fn debug_viewmode_uniform() -> BufferId {

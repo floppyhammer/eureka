@@ -1,7 +1,6 @@
 use crate::math::aabb::Aabb;
 use crate::math::transform::Transform3d;
-use crate::render::material::{MaterialCache, MaterialId};
-use crate::render::mesh_allocator::MeshAllocator;
+use crate::render::material::MaterialId;
 use glam::{Mat3, Mat4, Quat, Vec3};
 use std::collections::HashMap;
 use std::mem;
@@ -29,14 +28,6 @@ impl MeshCache {
 
     pub(crate) fn get(&self, mesh_id: MeshId) -> Option<&Mesh> {
         self.storage.get(&mesh_id)
-    }
-
-    pub(crate) fn get_mut(&mut self, mesh_id: MeshId) -> Option<&mut Mesh> {
-        self.storage.get_mut(&mesh_id)
-    }
-
-    pub(crate) fn remove(&mut self, mesh_id: MeshId) {
-        self.storage.remove(&mesh_id);
     }
 }
 
@@ -195,28 +186,4 @@ pub(crate) struct MeshMetadata {
     pub(crate) _pad0: u32,
     pub(crate) _pad1: u32,
     pub(crate) cone_axis_cutoff: [f32; 4],
-}
-
-pub struct MeshRenderResources {
-    pub(crate) bindless_bind_group_layout: wgpu::BindGroupLayout,
-    pub(crate) bindless_bind_group: Option<wgpu::BindGroup>,
-
-    pub(crate) materials_storage_buffer: Option<wgpu::Buffer>,
-
-    pub(crate) material_cache: MaterialCache,
-    pub(crate) mesh_allocator: MeshAllocator,
-
-    /// Mesh
-    pub(crate) global_instance_buffer: Option<wgpu::Buffer>,
-    pub(crate) mesh_metadata_buffer: Option<wgpu::Buffer>,
-    pub(crate) mesh_id_to_index: HashMap<MeshId, u32>,
-    pub(crate) draw_counts: Vec<u32>,
-    pub(crate) mesh_infos: Vec<MeshInstanceInfo>,
-}
-
-#[derive(Clone, Copy)]
-pub(crate) struct MeshInstanceInfo {
-    pub(crate) mesh_id: MeshId,
-    pub(crate) base_instance: u32,
-    pub(crate) instance_count: u32,
 }

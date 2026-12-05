@@ -99,7 +99,7 @@ impl Node for SsgiNode {
     fn run(&mut self, context: &mut FrameContext) {
         if self.pipeline.is_none() {
             let device = &context.render_context.device;
-            let camera_layout = context.backend.get_bind_group_layout("camera_bind_group_layout").unwrap();
+            let _camera_layout = context.backend.get_bind_group_layout("camera_bind_group_layout").unwrap();
 
             let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("SSGI Bind Group Layout"),

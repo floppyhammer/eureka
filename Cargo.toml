@@ -69,3 +69,7 @@ path = "examples/label.rs"
 [[example]]
 name = "transparency"
 path = "examples/transparency.rs"
+
+[[example]]
+name = "animation"
+path = "examples/animation.rs"

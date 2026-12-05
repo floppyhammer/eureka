@@ -3,11 +3,9 @@ use eureka::math::transform::{Transform2d, Transform3d};
 use eureka::scene::{
     ActiveCamera, CTransform2d, CTransform3d,
     Camera3dComponent, Camera3dController, DirectionalLightComponent, GlobalTransform,
-    LabelComponent, Model, Name, MeshPrimitive, SkyAssetPending,
+    LabelComponent, Model, Name, MeshPrimitive,
 };
-use eureka::window::InputContent;
 use glam::{Quat, Vec2, Vec3};
-use winit::keyboard::KeyCode;
 
 fn main() {
     let mut app = App::new();
@@ -93,7 +91,7 @@ fn main() {
         ));
 
         // B. 不透明立方体 (红色)
-        let mut opaque_cube = Model::from_primitive(
+        let opaque_cube = Model::from_primitive(
             MeshPrimitive::Cube,
             &singletons.render_context,
             &mut texture_cache,
@@ -118,7 +116,7 @@ fn main() {
         ));
 
         // C. 透明球体 (蓝色，半透明)
-        let mut transparent_sphere = Model::from_primitive(
+        let transparent_sphere = Model::from_primitive(
             MeshPrimitive::Sphere { radius: 0.8, subdivisions: 32 },
             &singletons.render_context,
             &mut texture_cache,
@@ -146,7 +144,7 @@ fn main() {
         ));
 
         // D. 另一个透明立方体 (绿色，放在更后面，测试深度排序)
-        let mut transparent_cube = Model::from_primitive(
+        let transparent_cube = Model::from_primitive(
             MeshPrimitive::Cube,
             &singletons.render_context,
             &mut texture_cache,

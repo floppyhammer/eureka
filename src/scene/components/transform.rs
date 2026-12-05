@@ -1,6 +1,5 @@
 use crate::math::transform::{Transform2d, Transform3d};
 use glam::Mat4;
-use hecs::Entity;
 
 /// 3D 局部变换组件
 pub struct CTransform3d(pub Transform3d);

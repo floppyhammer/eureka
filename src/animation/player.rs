@@ -39,7 +39,6 @@ pub struct AnimationPlayer {
     time: f32,
     loop_count: i32,
 
-    blend_weight: f32,
     crossfade_duration: f32,
     crossfade_progress: f32,
     crossfading_to: Option<String>,
@@ -58,7 +57,6 @@ impl Default for AnimationPlayer {
             speed: 1.0,
             time: 0.0,
             loop_count: -1,
-            blend_weight: 1.0,
             crossfade_duration: 0.2,
             crossfade_progress: 0.0,
             crossfading_to: None,

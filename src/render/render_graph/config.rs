@@ -144,6 +144,7 @@ pub struct RenderGraphConfig {
     pub aa_mode: AntiAliasingMode,
     pub tonemapping: ToneMappingConfig,
     pub debug_viewmode: DebugViewmode,
+    pub show_grid: bool,
 }
 
 impl Default for RenderGraphConfig {
@@ -186,6 +187,7 @@ impl RenderGraphConfig {
             aa_mode: AntiAliasingMode::Fxaa,
             tonemapping: ToneMappingConfig { enabled: true },
             debug_viewmode: DebugViewmode::Default,
+            show_grid: true,
         }
     }
 
@@ -222,6 +224,7 @@ impl RenderGraphConfig {
             aa_mode: AntiAliasingMode::Taa,
             tonemapping: ToneMappingConfig { enabled: true },
             debug_viewmode: DebugViewmode::Default,
+            show_grid: true,
         }
     }
 
@@ -258,6 +261,7 @@ impl RenderGraphConfig {
             aa_mode: AntiAliasingMode::Taa,
             tonemapping: ToneMappingConfig { enabled: true },
             debug_viewmode: DebugViewmode::Default,
+            show_grid: true,
         }
     }
 
@@ -294,6 +298,7 @@ impl RenderGraphConfig {
             aa_mode: AntiAliasingMode::TaaAndFxaa,
             tonemapping: ToneMappingConfig { enabled: true },
             debug_viewmode: DebugViewmode::Default,
+            show_grid: true,
         }
     }
 }

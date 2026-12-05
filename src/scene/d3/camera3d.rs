@@ -33,7 +33,7 @@ impl Camera3dComponent {
     }
 
     pub fn calc_view_matrix(&self, global_transform: &Mat4) -> Mat4 {
-        let (scale, rotation, translation) = global_transform.to_scale_rotation_translation();
+        let (_scale, rotation, translation) = global_transform.to_scale_rotation_translation();
         let forward = rotation * Vec3::NEG_Z;
 
         Mat4::look_to_rh(translation, forward, Vec3::Y)
