@@ -40,7 +40,7 @@ pub struct TransparentBatch {
     pub instance_range: std::ops::Range<u32>,
 }
 
-pub enum RenderCommand {
+pub(crate) enum RenderCommand {
     Render(
         Extracted,
         Vec<egui::ClippedPrimitive>,
@@ -49,6 +49,7 @@ pub enum RenderCommand {
     ),
     Resize(u32, u32),
     UpdateConfig(RenderGraphConfig),
+    #[allow(dead_code)]
     Pick(u32, u32),
 }
 
@@ -74,7 +75,6 @@ pub struct RenderBackend {
     pub(crate) imported_mesh_allocator: Arc<RwLock<MeshAllocator>>,
     /// 持久化存在，各帧共享
     bind_group_layouts: HashMap<String, wgpu::BindGroupLayout>,
-    pipeline_layouts: HashMap<String, wgpu::PipelineLayout>,
 
     // GPU Profiling (Multi-buffered)
     timestamp_query_set: Option<wgpu::QuerySet>,
@@ -249,7 +249,6 @@ impl RenderBackend {
             imported_mesh_cache,
             imported_mesh_allocator,
             bind_group_layouts: Default::default(),
-            pipeline_layouts: Default::default(),
             timestamp_query_set,
             timestamp_resolve_buffer,
             timestamp_destination_buffers,
@@ -637,13 +636,5 @@ impl RenderBackend {
 
     pub fn get_bind_group_layout(&self, name: &str) -> Option<&wgpu::BindGroupLayout> {
         self.bind_group_layouts.get(name)
-    }
-
-    pub fn add_pipeline_layout(&mut self, name: impl Into<String>, layout: wgpu::PipelineLayout) {
-        self.pipeline_layouts.insert(name.into(), layout);
-    }
-
-    pub fn get_pipeline_layout(&self, name: &str) -> Option<&wgpu::PipelineLayout> {
-        self.pipeline_layouts.get(name)
     }
 }

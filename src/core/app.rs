@@ -28,7 +28,7 @@ pub struct App {
     pub world: World,
     pub render_world: Option<RenderWorld>,
     pub singletons: Option<Singletons>,
-    pub egui_main: Option<crate::render::egui_debug::EguiMain>,
+    pub(crate) egui_main: Option<crate::render::egui_debug::EguiMain>,
     initialized: bool,
     /// We keep the event loop in an option to take it when running.
     event_loop: Option<EventLoop<()>>,

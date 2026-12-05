@@ -13,5 +13,5 @@ pub use camera_system::*;
 pub use example_system::*;
 pub use input_system::*;
 pub use label_system::*;
-pub use render_extract_system::*;
+pub(crate) use render_extract_system::*;
 pub use transform_system::*;

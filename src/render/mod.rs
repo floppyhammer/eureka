@@ -8,9 +8,15 @@ pub(crate) mod render_graph;
 pub(crate) mod texture;
 pub(crate) mod vertex;
 
-pub use mesh::*;
-pub use render_context::*;
-pub use texture::*;
+pub use mesh::{Mesh, MeshCache, MeshId};
+pub(crate) use mesh::{ExtractedMesh, Instance, InstanceRaw, MeshMetadata};
+pub use render_context::RenderContext;
+pub(crate) use render_context::{
+    create_render_pipeline, create_render_pipeline_with_depth_compare,
+    create_render_pipeline_with_entry,
+};
+pub use texture::{Texture, TextureCache, TextureId};
+pub(crate) use texture::{RawTextureData, NEXT_RESOURCE_ID, NEXT_VIEW_ID};
 
 pub(crate) mod camera;
 pub mod material;

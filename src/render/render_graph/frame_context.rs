@@ -1,6 +1,6 @@
 use crate::render::render_backend::PreparedFrame;
 use crate::render::render_graph::{
-    resource, BufferId, BufferKey, PooledBuffer, ResolvedTransientTexture, ResourceId, ResourceKey,
+    resource, BufferId, PooledBuffer, ResolvedTransientTexture, ResourceId, ResourceKey,
     TextureId, TextureKey, VirtualResource,
 };
 use crate::render::render_world::{Extracted, RenderBackend};
@@ -63,31 +63,6 @@ impl<'a> FrameContext<'a> {
     /// 获取一个瞬时采样器。返回克隆的句柄以允许连续调用。
     pub fn get_sampler(&mut self, key: resource::SamplerKey) -> wgpu::Sampler {
         self.pool.acquire_sampler(&self.render_context.device, key)
-    }
-
-    /// 获取一个瞬时缓冲区。返回其克隆句柄。
-    pub fn get_buffer(&mut self, name: impl Into<String>, key: BufferKey) -> PooledBuffer {
-        let name = name.into();
-        let id = BufferId::new(name);
-        self.get_buffer_by_id(&id, key)
-    }
-
-    /// 通过资源ID获取缓冲区
-    pub fn get_buffer_by_id(&mut self, id: &BufferId, key: BufferKey) -> PooledBuffer {
-        let res_id = id.clone().erase();
-        let (_, resource) = self.active_resources.entry(res_id).or_insert_with(|| {
-            let (buf, actual_key) = self.pool.acquire_buffer(&self.render_context.device, key);
-            (
-                ResourceKey::Buffer(actual_key),
-                VirtualResource::Buffer(buf),
-            )
-        });
-
-        if let VirtualResource::Buffer(buffer) = resource {
-            buffer.clone()
-        } else {
-            panic!("Resource type mismatch: expected Buffer");
-        }
     }
 
     /// 获取一个已声明的纹理。如果资源未在 node_resources 中声明，则会 panic。

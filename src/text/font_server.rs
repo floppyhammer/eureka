@@ -27,11 +27,6 @@ impl FontServer {
         }
     }
 
-    /// Load a new font from disk asynchronously.
-    pub fn load_font(&mut self, font_path: &String, asset_server: &mut AssetServer) {
-        asset_server.request_font(font_path);
-    }
-
     pub(crate) fn update(
         &mut self,
         render_server: &RenderContext,

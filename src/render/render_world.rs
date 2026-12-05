@@ -13,7 +13,7 @@ use std::sync::{Arc, RwLock};
 /// 在每帧开始时从主世界（Main World）提取，并通过 `RenderCommand::Render`
 /// 发送给独立的渲染后端线程（RenderBackend），实现逻辑与渲染的解耦。
 #[derive(Clone, Default)]
-pub struct Extracted {
+pub(crate) struct Extracted {
     pub(crate) sprites: Vec<ExtractedSprite2d>,
     pub(crate) meshes: Vec<ExtractedMesh>,
     pub(crate) skin_matrices: Vec<[[f32; 4]; 4]>,
@@ -31,7 +31,7 @@ pub struct Extracted {
 /// 以及跨帧共享的资源缓存（纹理、网格、材质）和显存分配器。
 pub struct RenderWorld {
     /// 向渲染后端线程发送命令（如渲染快照 RenderCommand::Render、窗口大小调整 RenderCommand::Resize）的通道发送端
-    pub sender: std::sync::mpsc::SyncSender<RenderCommand>,
+    pub(crate) sender: std::sync::mpsc::SyncSender<RenderCommand>,
     /// 共享句柄：纹理缓存
     pub imported_texture_cache: Arc<RwLock<TextureCache>>,
     /// 共享句柄：网格缓存

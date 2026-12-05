@@ -4,7 +4,7 @@ use crate::scene::{ActiveCamera, Camera3dComponent, PointLightComponent};
 use glam::Vec3;
 use hecs::World;
 
-pub fn extract_render_objects(ecs: &mut World) -> Extracted {
+pub(crate) fn extract_render_objects(ecs: &mut World) -> Extracted {
     let mut extracted = Extracted::default();
 
     // 提取渲染设置 (从活跃 3D 摄像机组件获取 render_config)

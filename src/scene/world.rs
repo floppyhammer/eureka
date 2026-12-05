@@ -44,7 +44,7 @@ impl World {
     }
 
     /// 渲染提取系统：从 ECS 中提取渲染命令
-    pub fn extract_render_objects(&mut self) -> Extracted {
+    pub(crate) fn extract_render_objects(&mut self) -> Extracted {
         crate::scene::systems::extract_render_objects(&mut self.ecs)
     }
 

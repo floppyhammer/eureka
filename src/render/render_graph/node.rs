@@ -4,6 +4,7 @@ use crate::render::render_graph::resource::NodeResources;
 use std::any::Any;
 
 pub trait Node: Send + Sync + 'static {
+    #[allow(dead_code)]
     fn as_any_mut(&mut self) -> &mut dyn Any;
 
     /// 声明节点在当前帧是否启用。如果返回 false，RenderGraph 在遍历执行时会跳过该节点。

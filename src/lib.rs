@@ -5,5 +5,5 @@ pub mod core;
 pub mod math;
 pub mod render;
 pub mod scene;
-pub mod text;
-pub mod window;
+pub(crate) mod text;
+pub(crate) mod window;

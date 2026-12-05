@@ -7,7 +7,7 @@ use crate::window::InputServer;
 pub struct Singletons {
     pub time: Time,
     pub render_context: RenderContext,
-    pub input_server: InputServer,
-    pub font_server: FontServer,
+    pub(crate) input_server: InputServer,
+    pub(crate) font_server: FontServer,
     pub asset_server: AssetServer,
 }

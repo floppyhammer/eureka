@@ -29,7 +29,7 @@ pub struct MaterialStandard {
 
 #[repr(C)]
 #[derive(Debug, Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
-pub struct MaterialUniform {
+pub(crate) struct MaterialUniform {
     pub base_color: [f32; 4],
     pub emissive: [f32; 3],
     pub emissive_strength: f32,
@@ -65,7 +65,7 @@ impl MaterialStandard {
         }
     }
 
-    pub fn to_uniform(&self, texture_indices: &HashMap<TextureId, u32>) -> MaterialUniform {
+    pub(crate) fn to_uniform(&self, texture_indices: &HashMap<TextureId, u32>) -> MaterialUniform {
         let get_idx = |id: Option<TextureId>| {
             id.and_then(|id| texture_indices.get(&id).cloned())
                 .map(|idx| idx as i32)

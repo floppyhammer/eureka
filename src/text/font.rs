@@ -12,25 +12,6 @@ use std::time::Instant;
 use unicode_bidi::BidiInfo;
 use unicode_linebreak::{break_property, BreakClass};
 
-/// Only scripts in this enum are supported.
-#[derive(Clone)]
-pub enum Script {
-    // Emojis, symbols, etc.
-    Common,
-    // English, Vietnamese, etc.
-    Latin,
-    // Chinese, kanjis.
-    Han,
-    Hiragana,
-    Katakana,
-    // Korean alphabet.
-    Hangul,
-    Arabic,
-    Bengali,
-    Thai,
-    Devanagari,
-}
-
 /// A glyph may consist of multiple unicode characters (i.e. ligatures).
 /// Possible scenarios (currently):
 /// 1. One glyph <=> 1 character.

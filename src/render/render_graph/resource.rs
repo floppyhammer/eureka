@@ -139,6 +139,7 @@ pub struct SamplerKey {
 impl Eq for SamplerKey {}
 
 impl SamplerKey {
+    #[allow(dead_code)]
     pub fn linear_clamp() -> Self {
         Self::default()
     }
@@ -232,6 +233,7 @@ pub enum VirtualResource {
 pub enum ResourceSpec {
     Texture(TextureKey),
     Buffer(BufferKey),
+    #[allow(dead_code)]
     Sampler(SamplerKey),
 }
 
@@ -308,6 +310,7 @@ pub struct NodeResources {
 /// 描述两条节点之间的共享资源信息（用于 UI 展示）
 #[derive(Clone, Debug)]
 pub struct EdgeResourceInfo {
+    #[allow(dead_code)]
     pub name: String,
     pub spec: ResourceSpec,
 }
@@ -331,6 +334,7 @@ impl NodeResources {
         self
     }
 
+    #[allow(dead_code)]
     pub fn persistent_input<T>(mut self, id: ResourceId<T>, spec: ResourceSpec) -> Self {
         self.inputs.push(ResourceDecl {
             id: id.erase(),
@@ -381,6 +385,7 @@ impl NodeResources {
         self
     }
 
+    #[allow(dead_code)]
     pub fn persistent_internal<T>(mut self, id: ResourceId<T>, spec: ResourceSpec) -> Self {
         self.internals.push(ResourceDecl {
             id: id.erase(),

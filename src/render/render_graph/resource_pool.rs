@@ -475,6 +475,7 @@ impl ResourcePool {
 
     /// 获取一个具有“记忆”功能的持久化缓冲区。
     /// version_offset: 0 表示这一帧（Current），1 表示上一帧（Previous）。
+    #[allow(dead_code)]
     pub fn acquire_history_buffer(
         &mut self,
         device: &wgpu::Device,
