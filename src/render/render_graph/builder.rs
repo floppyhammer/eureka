@@ -200,12 +200,12 @@ impl RenderGraphBuilder {
             None
         };
 
-        // 4.4 ToneMapping 节点
+        // 4.4 ToneMapping / HDR Resolve 节点（始终执行以将 HDR 缓冲解析到 Surface 格式）
         let has_fxaa = matches!(
             self.config.aa_mode,
             AntiAliasingMode::Fxaa | AntiAliasingMode::TaaAndFxaa
         );
-        if self.config.tonemapping.enabled {
+        {
             let next_color = if has_fxaa {
                 standard_resources::hdr_resolved()
             } else {
@@ -213,10 +213,11 @@ impl RenderGraphBuilder {
             };
             graph.add_node(
                 "tonemapping",
-                ToneMappingNode::with_slots(
+                ToneMappingNode::with_options(
                     current_color.clone(),
                     bloom_resource,
                     next_color.clone(),
+                    self.config.tonemapping.enabled,
                 ),
             );
             graph.add_node_edge(&last_stage, "tonemapping");

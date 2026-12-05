@@ -8,6 +8,7 @@ pub struct ToneMappingNode {
     input_slot: TextureId,
     bloom_slot: Option<TextureId>,
     output_slot: TextureId,
+    apply_tonemapping: bool,
 }
 
 impl Default for ToneMappingNode {
@@ -17,6 +18,7 @@ impl Default for ToneMappingNode {
             input_slot: standard_resources::ssr_combined(),
             bloom_slot: Some(standard_resources::bloom_texture()),
             output_slot: standard_resources::hdr_resolved(),
+            apply_tonemapping: true,
         }
     }
 }
@@ -27,11 +29,21 @@ impl ToneMappingNode {
         bloom: Option<TextureId>,
         output: TextureId,
     ) -> Self {
+        Self::with_options(input, bloom, output, true)
+    }
+
+    pub fn with_options(
+        input: TextureId,
+        bloom: Option<TextureId>,
+        output: TextureId,
+        apply_tonemapping: bool,
+    ) -> Self {
         Self {
             pipeline: None,
             input_slot: input,
             bloom_slot: bloom,
             output_slot: output,
+            apply_tonemapping,
         }
     }
 }
@@ -132,11 +144,18 @@ impl Node for ToneMappingNode {
                 immediate_size: 0,
             });
 
+            let wgsl_source = if self.apply_tonemapping {
+                include_str!("../../../shaders/tonemapping.wgsl").to_string()
+            } else {
+                include_str!("../../../shaders/tonemapping.wgsl").replace(
+                    "var mapped = aces_approx(hdr_color);",
+                    "var mapped = clamp(hdr_color, vec3<f32>(0.0), vec3<f32>(1.0));",
+                )
+            };
+
             let shader = wgpu::ShaderModuleDescriptor {
                 label: Some("ToneMapping Shader"),
-                source: wgpu::ShaderSource::Wgsl(
-                    include_str!("../../../shaders/tonemapping.wgsl").into(),
-                ),
+                source: wgpu::ShaderSource::Wgsl(wgsl_source.into()),
             };
 
             self.pipeline = Some(create_render_pipeline(
