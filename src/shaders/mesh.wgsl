@@ -88,6 +88,8 @@ var t_volumetric: texture_3d<f32>;
 var t_irradiance: texture_cube<f32>;
 @group(1) @binding(14)
 var t_brdf_lut: texture_2d<f32>;
+@group(1) @binding(15)
+var t_prefiltered_map: texture_cube<f32>;
 
 struct VertexInput {
     @location(0) position: vec3<f32>,
@@ -446,8 +448,8 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let n_dot_v = max(dot(world_normal, view_dir), 0.0001);
 
     // 1. Specular part (Prefiltered Environment Map)
-    // Using 9.0 as MAX_REFLECTION_LOD as it matches the previous skybox blur logic
-    let prefiltered_color = textureSampleLevel(t_skybox, s_skybox, reflect_dir, roughness * 9.0).rgb;
+    const MAX_REFLECTION_LOD: f32 = 4.0;
+    let prefiltered_color = textureSampleLevel(t_prefiltered_map, s_skybox, reflect_dir, roughness * MAX_REFLECTION_LOD).rgb;
     let env_brdf = textureSample(t_brdf_lut, s_skybox, vec2<f32>(n_dot_v, roughness)).rg;
 
     // Use the roughness-aware Fresnel for indirect specular

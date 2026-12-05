@@ -125,6 +125,18 @@ pub fn common_mesh_resources(resources: NodeResources, prepared: &PreparedFrame)
                 wgpu::TextureUsages::TEXTURE_BINDING,
             )),
         )
+        .optional_input(
+            standard_resources::prefiltered_map(),
+            ResourceSpec::Texture(TextureKey {
+                width: super::ibl::PREFILTER_SIZE,
+                height: super::ibl::PREFILTER_SIZE,
+                layers: 6,
+                format: Some(wgpu::TextureFormat::Rgba16Float),
+                usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                dimension: wgpu::TextureDimension::D2,
+                mip_levels: super::ibl::PREFILTER_MIP_LEVELS,
+            }),
+        )
 }
 
 pub fn get_or_create_light_layout(context: &mut FrameContext) -> wgpu::BindGroupLayout {
@@ -281,6 +293,16 @@ pub fn get_or_create_light_layout(context: &mut FrameContext) -> wgpu::BindGroup
                 },
                 count: None,
             },
+            wgpu::BindGroupLayoutEntry {
+                binding: 15,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    multisampled: false,
+                    view_dimension: wgpu::TextureViewDimension::Cube,
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                },
+                count: None,
+            },
         ],
     });
 
@@ -334,8 +356,13 @@ pub fn get_mesh_bind_groups(
 
     let irradiance = context.texture(&standard_resources::irradiance_map());
     let brdf_lut = context.texture(&standard_resources::brdf_lut());
+    let prefiltered = context.texture(&standard_resources::prefiltered_map());
 
     let irradiance_view = irradiance.get_view(&wgpu::TextureViewDescriptor {
+        dimension: Some(wgpu::TextureViewDimension::Cube),
+        ..Default::default()
+    });
+    let prefiltered_view = prefiltered.get_view(&wgpu::TextureViewDescriptor {
         dimension: Some(wgpu::TextureViewDimension::Cube),
         ..Default::default()
     });
@@ -373,7 +400,10 @@ pub fn get_mesh_bind_groups(
         compare: Some(wgpu::CompareFunction::GreaterEqual),
         ..Default::default()
     });
-    let skybox_sampler = context.get_sampler(SamplerKey::default());
+    let skybox_sampler = context.get_sampler(SamplerKey {
+        mipmap_filter: wgpu::MipmapFilterMode::Linear,
+        ..Default::default()
+    });
 
     let light_bg = context.create_bind_group(
         "light_bind_group_layout",
@@ -391,6 +421,7 @@ pub fn get_mesh_bind_groups(
             config.id,
             irradiance_view.1,
             brdf_lut.view_id,
+            prefiltered_view.1,
         ],
         |ctx| {
             ctx.device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -455,6 +486,10 @@ pub fn get_mesh_bind_groups(
                     wgpu::BindGroupEntry {
                         binding: 14,
                         resource: wgpu::BindingResource::TextureView(&brdf_lut.view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 15,
+                        resource: wgpu::BindingResource::TextureView(&prefiltered_view.0),
                     },
                 ],
                 label: None,
