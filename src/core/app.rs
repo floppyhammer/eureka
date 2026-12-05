@@ -285,11 +285,24 @@ impl App {
             if has_3d {
                 egui.has_3d = true;
                 let mut config = config_to_use.unwrap_or_default();
-                egui.run(window, &mut config, &self.world.ecs)
+                let egui_output = egui.run(window, &mut config, &self.world.ecs);
+
+                let mut camera_query = self
+                    .world
+                    .ecs
+                    .query::<(&mut crate::scene::Camera3dComponent, &crate::scene::ActiveCamera)>();
+                for (camera, _) in camera_query.iter() {
+                    camera.render_config = config;
+                    break;
+                }
+
+                egui_output
             } else {
                 egui.has_3d = false;
-                let mut fallback_config = crate::render::render_graph::RenderGraphConfig::default();
-                egui.run(window, &mut fallback_config, &self.world.ecs)
+                let mut fallback_config = egui.config.clone();
+                let egui_output = egui.run(window, &mut fallback_config, &self.world.ecs);
+                egui.config = fallback_config;
+                egui_output
             }
         } else {
             (Vec::new(), egui::TexturesDelta::default(), 1.0)
