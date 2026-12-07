@@ -47,18 +47,6 @@ impl RenderGraph {
             .build()
     }
 
-    /// 根据给定的 RenderGraphConfig 构建渲染图
-    #[allow(dead_code)]
-    pub fn build_from_config(config: crate::render::render_graph::config::RenderGraphConfig) -> Self {
-        Self::build_from_config_and_camera(config, true)
-    }
-
-    /// 初始化标准的渲染管线节点（默认使用 High 画质配置）
-    #[allow(dead_code)]
-    pub fn setup_standard_nodes(&mut self) {
-        *self = Self::build_from_config(crate::render::render_graph::config::RenderGraphConfig::default());
-    }
-
     /// Adds a new node to the graph.
     pub fn add_node<T: Node>(&mut self, name: impl Into<String>, node: T) {
         let name = name.into();
@@ -73,13 +61,6 @@ impl RenderGraph {
         self.cached_execution_order = None;
     }
 
-    #[allow(dead_code)]
-    pub fn get_node_mut<T: Node>(&mut self, name: &str) -> Option<&mut T> {
-        self.nodes
-            .get_mut(name)
-            .and_then(|s| s.node.as_any_mut().downcast_mut::<T>())
-    }
-
     pub fn node_names(&self) -> Vec<&str> {
         self.nodes.keys().map(|s| s.as_str()).collect()
     }
@@ -92,24 +73,21 @@ impl RenderGraph {
     pub fn add_node_edge(&mut self, from: impl Into<String>, to: impl Into<String>) {
         let from = from.into();
         let to = to.into();
+        debug_assert!(
+            self.nodes.contains_key(&from),
+            "RenderGraph::add_node_edge: source node '{}' does not exist",
+            from
+        );
+        debug_assert!(
+            self.nodes.contains_key(&to),
+            "RenderGraph::add_node_edge: target node '{}' does not exist",
+            to
+        );
         let deps = self.dependencies.entry(to).or_default();
         if !deps.contains(&from) {
             deps.push(from);
             // Reset cache.
             self.cached_execution_order = None;
-        }
-    }
-
-    #[allow(dead_code)]
-    pub fn remove_node_edge(&mut self, from: impl Into<String>, to: impl Into<String>) {
-        let from = from.into();
-        let to = to.into();
-        if let Some(deps) = self.dependencies.get_mut(&to) {
-            if let Some(pos) = deps.iter().position(|x| *x == from) {
-                deps.remove(pos);
-                // Reset cache.
-                self.cached_execution_order = None;
-            }
         }
     }
 
@@ -327,6 +305,9 @@ impl RenderGraph {
 
         for node_name in execution_order {
             if let Some(node_state) = self.nodes.get(node_name.as_str()) {
+                if !node_state.node.is_enabled(render_prepared) {
+                    continue;
+                }
                 let resources = node_state.node.node_resources(render_prepared);
 
                 // 检查输入资源是否可用
@@ -424,21 +405,7 @@ impl RenderGraph {
 
     pub fn node_resources(&self, node_name: &str) -> Option<NodeResources> {
         let node_state = self.nodes.get(node_name)?;
-        let prepared = crate::render::render_backend::PreparedFrame {
-            extracted: Default::default(),
-            texture_index_map: Default::default(),
-            material_uniforms: Default::default(),
-            bindless_texture_ids: Default::default(),
-            all_instances: Default::default(),
-            prev_models: Default::default(),
-            draw_counts: Default::default(),
-            mesh_metadatas: Default::default(),
-            indirect_commands: Default::default(),
-            instance_buffer_size: 0,
-            indirect_buffer_size: 0,
-            sorted_transparent_instances: Default::default(),
-            transparent_draw_batches: Default::default(),
-        };
+        let prepared = PreparedFrame::default();
         Some(node_state.node.node_resources(&prepared))
     }
 
@@ -446,7 +413,6 @@ impl RenderGraph {
     /// For an edge `from_node -> to_node`, finds resources that `from_node` outputs
     /// and `to_node` inputs, along with their texture/buffer specs.
     pub fn edge_resources(&self, from_node: &str, to_node: &str) -> Vec<EdgeResourceInfo> {
-
         let from_state = match self.nodes.get(from_node) {
             Some(s) => s,
             None => return Vec::new(),
@@ -456,22 +422,7 @@ impl RenderGraph {
             None => return Vec::new(),
         };
 
-        // Create a minimal PreparedFrame for node_resources() call
-        let prepared = crate::render::render_backend::PreparedFrame {
-            extracted: Default::default(),
-            texture_index_map: Default::default(),
-            material_uniforms: Default::default(),
-            bindless_texture_ids: Default::default(),
-            all_instances: Default::default(),
-            prev_models: Default::default(),
-            draw_counts: Default::default(),
-            mesh_metadatas: Default::default(),
-            indirect_commands: Default::default(),
-            instance_buffer_size: 0,
-            indirect_buffer_size: 0,
-            sorted_transparent_instances: Default::default(),
-            transparent_draw_batches: Default::default(),
-        };
+        let prepared = PreparedFrame::default();
 
         let from_resources = from_state.node.node_resources(&prepared);
         let to_resources = to_state.node.node_resources(&prepared);
@@ -551,6 +502,112 @@ impl RenderGraph {
             }
         }
 
+        if result.len() != self.nodes.len() {
+            log::error!(
+                "RenderGraph cycle detected: sorted {} of {} nodes",
+                result.len(),
+                self.nodes.len()
+            );
+            debug_assert_eq!(
+                result.len(),
+                self.nodes.len(),
+                "RenderGraph contains a dependency cycle"
+            );
+        }
+
         result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::render::render_graph::{FrameContext, ResourceSpec, TextureId, TextureKey};
+
+    struct DummyNode {
+        inputs: Vec<TextureId>,
+        outputs: Vec<TextureId>,
+        enabled: bool,
+    }
+
+    impl Node for DummyNode {
+        fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+            self
+        }
+
+        fn is_enabled(&self, _prepared: &PreparedFrame) -> bool {
+            self.enabled
+        }
+
+        fn node_resources(&self, _prepared: &PreparedFrame) -> NodeResources {
+            let mut res = NodeResources::new();
+            for id in &self.inputs {
+                res = res.input(id.clone(), ResourceSpec::Texture(TextureKey::default()));
+            }
+            for id in &self.outputs {
+                res = res.output(id.clone(), ResourceSpec::Texture(TextureKey::default()));
+            }
+            res
+        }
+
+        fn run(&mut self, _context: &mut FrameContext) {}
+    }
+
+    #[test]
+    fn test_validate_resource_dependencies_and_disabled_nodes() {
+        let mut graph = RenderGraph::new();
+        let tex_a = TextureId::new("tex_a");
+        let tex_b = TextureId::new("tex_b");
+
+        graph.add_node(
+            "producer",
+            DummyNode {
+                inputs: vec![],
+                outputs: vec![tex_a.clone()],
+                enabled: true,
+            },
+        );
+        graph.add_node(
+            "consumer",
+            DummyNode {
+                inputs: vec![tex_a.clone()],
+                outputs: vec![tex_b.clone()],
+                enabled: true,
+            },
+        );
+        graph.add_node(
+            "disabled_missing_input",
+            DummyNode {
+                inputs: vec![TextureId::new("missing")],
+                outputs: vec![],
+                enabled: false,
+            },
+        );
+        graph.add_node_edge("producer", "consumer");
+
+        let order = graph.topological_sort();
+        assert_eq!(order.len(), 3);
+        assert!(graph
+            .validate_resource_dependencies(&PreparedFrame::default(), &order)
+            .is_ok());
+    }
+
+    #[test]
+    fn test_validate_resource_dependencies_detects_missing_input() {
+        let mut graph = RenderGraph::new();
+        graph.add_node(
+            "broken",
+            DummyNode {
+                inputs: vec![TextureId::new("nonexistent")],
+                outputs: vec![],
+                enabled: true,
+            },
+        );
+
+        let order = graph.topological_sort();
+        let err = graph
+            .validate_resource_dependencies(&PreparedFrame::default(), &order)
+            .unwrap_err();
+        assert!(err.contains("nonexistent"));
     }
 }

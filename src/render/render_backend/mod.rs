@@ -13,6 +13,7 @@ use crate::render::{
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
+#[derive(Default)]
 pub struct PreparedFrame {
     pub(crate) extracted: Extracted,
     // Prepare materials ---------
