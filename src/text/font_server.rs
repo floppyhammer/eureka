@@ -1,5 +1,4 @@
 use crate::asset::AssetServer;
-use crate::math::rect_to_vec4;
 use crate::render::atlas::{Atlas, AtlasInstance};
 use crate::render::{RenderContext, TextureCache};
 use crate::text::{DynamicFont, FONT_ATLAS_SIZE};
@@ -156,7 +155,7 @@ impl FontServer {
                             layout_pos.y + g.offset.y as f32,
                         ),
                         size: Vec2::new(g.bitmap_size.x as f32, g.bitmap_size.y as f32),
-                        region: rect_to_vec4(region.to_f32()) / FONT_ATLAS_SIZE as f32,
+                        region: region.to_vec4() / FONT_ATLAS_SIZE as f32,
                         color: Vec4::new(1.0, 1.0, 1.0, 1.0),
                     };
                     instances.push(instance);

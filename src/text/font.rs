@@ -1,6 +1,5 @@
+use crate::math::RectI;
 use crate::render::{RenderContext, Texture, TextureCache, TextureId};
-use allsorts::pathfinder_geometry::rect::RectI;
-use allsorts::pathfinder_geometry::vector::Vector2I;
 use fontdue;
 use glam::{IVec2, UVec2};
 use image::{DynamicImage, Luma};
@@ -265,8 +264,10 @@ impl DynamicFont {
         self.max_height_of_current_row = 0;
         // Mark the entire atlas as updated so it gets re-uploaded to GPU
         self.updated_atlas_region = Some(RectI::new(
-            Vector2I::new(0, 0),
-            Vector2I::new(FONT_ATLAS_SIZE as i32, FONT_ATLAS_SIZE as i32),
+            0,
+            0,
+            FONT_ATLAS_SIZE as i32,
+            FONT_ATLAS_SIZE as i32,
         ));
     }
 
@@ -508,11 +509,10 @@ impl DynamicFont {
                         }
 
                         region = Some(RectI::new(
-                            Vector2I::new(
-                                self.next_glyph_position.x as i32,
-                                self.next_glyph_position.y as i32,
-                            ),
-                            Vector2I::new(final_width as i32, final_height as i32),
+                            self.next_glyph_position.x as i32,
+                            self.next_glyph_position.y as i32,
+                            final_width as i32,
+                            final_height as i32,
                         ));
 
                         self.next_glyph_position.x += final_width as u32;
@@ -548,8 +548,7 @@ impl DynamicFont {
                     if region.is_some() {
                         match self.updated_atlas_region {
                             Some(r) => {
-                                self.updated_atlas_region =
-                                    Some(r.to_f32().union_rect(region.unwrap().to_f32()).to_i32());
+                                self.updated_atlas_region = Some(r.union(region.unwrap()));
                             }
                             None => {
                                 self.updated_atlas_region = region;
@@ -645,206 +644,3 @@ fn generate_sdf(
     (sdf, new_width, new_height)
 }
 
-    // /// Uses allsorts for shaping.
-    // /// Returned glyphs are text context independent.
-    // /// Returned glyph lines are text context dependent.
-    // // FIXME: allsorts has issues with Bengali.
-    // pub(crate) fn get_glyphs_v2(&mut self, text: &str) -> (Vec<Glyph>, Vec<Range<usize>>) {
-    //     use allsorts::binary::read::ReadScope;
-    //     use allsorts::font::{Font, MatchingPresentation};
-    //     use allsorts::font_data::FontData;
-    //     use allsorts::glyph_position::{GlyphLayout, TextDirection};
-    //     use allsorts::gsub::{FeatureMask, Features};
-    //     use allsorts::tag;
-    //
-    //     let scope = ReadScope::new(&self.raw_font_data);
-    //     let font_file = scope.read::<FontData<'_>>().unwrap();
-    //     let provider = font_file.table_provider(0).unwrap();
-    //     let mut font = Font::new(Box::new(provider)).unwrap().unwrap();
-    //
-    //     let head_table = font
-    //         .head_table()
-    //         .expect("Unable to parse head table.")
-    //         .expect("Font lacks a head table.");
-    //
-    //     let units_per_em = head_table.units_per_em;
-    //
-    //     let bidi_info = BidiInfo::new(text, None);
-    //
-    //     let mut glyphs = vec![];
-    //     let mut glyph_lines = vec![];
-    //
-    //     for para in &bidi_info.paragraphs {
-    //         let line = para.range.clone();
-    //         println!("Line text: {}", &text[line.clone()]);
-    //
-    //         // Reorder line text only when where's RTL text.
-    //         if bidi_info.has_rtl() {
-    //             let reordered_text = bidi_info.reorder_line(para, line.clone());
-    //             println!("Reordered RTL line text: {}", reordered_text);
-    //         }
-    //
-    //         let (_, level_runs) = bidi_info.visual_runs(para, line.clone());
-    //
-    //         let glyph_count = glyphs.len();
-    //
-    //         for run in level_runs.iter() {
-    //             // We need to modify run range later.
-    //             let mut run = run.clone();
-    //
-    //             // Skip paragraph separator.
-    //             if bidi_info.original_classes[run.end - 1] == BidiClass::B {
-    //                 run.end -= 1;
-    //             }
-    //
-    //             let run_text = &text[run.clone()];
-    //             println!("Run text: {}", run_text);
-    //
-    //             let mut run_glyphs = vec![];
-    //
-    //             let lang_info = whatlang::detect(run_text);
-    //
-    //             let script;
-    //             if let Some(lang_info) = lang_info {
-    //                 script = match lang_info.script() {
-    //                     whatlang::Script::Arabic => tag::ARAB,
-    //                     whatlang::Script::Hebrew => tag::BASE,
-    //                     whatlang::Script::Bengali => tag::BENG,
-    //                     _ => tag::LATN,
-    //                 };
-    //             } else {
-    //                 script = tag::LATN;
-    //             }
-    //
-    //             // Levels should be the same in a run.
-    //             // This is not the case for classes though.
-    //             let level = bidi_info.levels[run.start];
-    //
-    //             let dir = if level.is_rtl() {
-    //                 TextDirection::LeftToRight
-    //             } else {
-    //                 TextDirection::RightToLeft
-    //             };
-    //
-    //             let raw_glyphs =
-    //                 font.map_glyphs(run_text, script, MatchingPresentation::NotRequired);
-    //
-    //             let infos = font
-    //                 .shape(
-    //                     raw_glyphs,
-    //                     script,
-    //                     None,
-    //                     &Features::Mask(FeatureMask::default()),
-    //                     true,
-    //                 )
-    //                 .map_err(|(err, _infos)| err)
-    //                 .unwrap();
-    //
-    //             let mut layout = GlyphLayout::new(&mut font, &infos, dir, false);
-    //             let positions = layout.glyph_positions().unwrap();
-    //
-    //             for (info, position) in infos.iter().zip(&positions) {
-    //                 // Get glyph index (specific to a font).
-    //                 let index = info.glyph.glyph_index;
-    //                 println!("Glyph index: {}", index);
-    //
-    //                 // Try find the glyph in the cache.
-    //                 if let Some(g) = self.glyph_cache.get(&index) {
-    //                     run_glyphs.push(g.clone());
-    //                     continue;
-    //                 }
-    //
-    //                 // Rasterize and get the layout metrics for the character.
-    //                 let (metrics, bitmap) = self.fontdue_font.rasterize_indexed(index, self.size as f32);
-    //
-    //                 let buffer: &[u8] = &bitmap;
-    //
-    //                 // Add to the atlas.
-    //                 let region;
-    //                 {
-    //                     // Advance atlas row if necessary.
-    //                     if self.next_glyph_position.x + metrics.width as u32 > FONT_ATLAS_SIZE {
-    //                         self.next_glyph_position.x = 0;
-    //                         self.next_glyph_position.y += self.max_height_of_current_row;
-    //                         self.max_height_of_current_row = 0;
-    //                     }
-    //
-    //                     for col in 0..metrics.width {
-    //                         for row in 0..metrics.height {
-    //                             let x = self.next_glyph_position.x + col as u32;
-    //                             let y = self.next_glyph_position.y + row as u32;
-    //
-    //                             match &mut self.atlas_image {
-    //                                 DynamicImage::ImageLuma8(img) => {
-    //                                     img.put_pixel(
-    //                                         x,
-    //                                         y,
-    //                                         Luma([buffer[row * metrics.width + col]]),
-    //                                     );
-    //                                 }
-    //                                 _ => {
-    //                                     panic!()
-    //                                 }
-    //                             }
-    //                         }
-    //                     }
-    //
-    //                     region = Vector4::new(
-    //                         self.next_glyph_position.x,
-    //                         self.next_glyph_position.y,
-    //                         self.next_glyph_position.x + metrics.width as u32,
-    //                         self.next_glyph_position.y + metrics.height as u32,
-    //                     );
-    //
-    //                     self.next_glyph_position.x += metrics.width as u32;
-    //
-    //                     self.max_height_of_current_row =
-    //                         max(self.max_height_of_current_row, metrics.height as u32);
-    //                 }
-    //
-    //                 let glyph = Glyph {
-    //                     index,
-    //                     text: info.glyph.unicodes.iter().collect(),
-    //                     offset: Vector2::new(metrics.xmin, metrics.ymin),
-    //                     bitmap_size: Vector2::new(metrics.width as i32, metrics.height as i32),
-    //                     bounds: Vector4::new(
-    //                         metrics.bounds.xmin,
-    //                         metrics.bounds.ymin,
-    //                         metrics.bounds.xmin + metrics.bounds.width,
-    //                         metrics.bounds.ymin + metrics.bounds.height,
-    //                     ),
-    //                     x_adv: (position.hori_advance as f32 * self.size as f32
-    //                         / units_per_em as f32)
-    //                         .round() as i32,
-    //                     region,
-    //                 };
-    //
-    //                 self.glyph_cache.insert(index, glyph.clone());
-    //                 self.need_upload = true;
-    //
-    //                 println!("Glyph text: {}", glyph.text);
-    //
-    //                 run_glyphs.push(glyph);
-    //             }
-    //
-    //             println!("Run glyph count: {}", run_glyphs.len());
-    //
-    //             if level.is_rtl() {
-    //                 for g in run_glyphs.iter().rev() {
-    //                     glyphs.push(g.clone());
-    //                 }
-    //             } else {
-    //                 glyphs.append(&mut run_glyphs);
-    //             }
-    //         }
-    //
-    //         glyph_lines.push(Range {
-    //             start: glyph_count,
-    //             end: glyphs.len(),
-    //         });
-    //     }
-    //
-    //     self.atlas_image.save("font_atlas.png").expect("Failed to save font atlas as file!");
-    //
-    //     (glyphs, glyph_lines)
-    // }
