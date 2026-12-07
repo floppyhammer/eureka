@@ -1,6 +1,6 @@
 use crate::render::render_graph::nodes::common::{
     create_fullscreen_pipeline, depth_tex2d_entry, run_fullscreen_pass, sampler_entry, tex2d_entry,
-    uniform_entry,
+    uint_tex2d_entry, uniform_entry,
 };
 use crate::render::camera::CameraUniform;
 use crate::render::render_backend::PreparedFrame;
@@ -15,7 +15,8 @@ use std::any::Any;
 /// - **Normals**: 法线可视化（RGB = XYZ，从 [-1,1] 映射到 [0,1]）
 /// - **Depth**: 深度缓冲区可视化（线性化深度）
 /// - **Velocity**: 运动矢量可视化（方向→颜色，幅度→亮度）
-/// - **Prepass**: PrePass 法线/粗糙度缓冲区（RGB=法线，A=粗糙度）
+/// - **Roughness**: PrePass 粗糙度可视化（灰度，来自 `prepass_normal.a`）
+/// - **EntityId**: 实体拾取 ID 可视化（伪彩色，来自 `prepass_entity_id`）
 pub struct DebugViewmodeNode {
     pipeline: Option<wgpu::RenderPipeline>,
 }
@@ -79,6 +80,18 @@ impl Node for DebugViewmodeNode {
                 ),
             )
             .input(
+                standard_resources::prepass_entity_id(),
+                ResourceSpec::texture(
+                    0,
+                    0,
+                    Some(wgpu::TextureFormat::R32Uint),
+                    wgpu::TextureUsages::RENDER_ATTACHMENT
+                        | wgpu::TextureUsages::TEXTURE_BINDING
+                        | wgpu::TextureUsages::COPY_SRC,
+                    1,
+                ),
+            )
+            .input(
                 standard_resources::camera_buffer(),
                 ResourceSpec::buffer(
                     CameraUniform::get_uniform_offset_unit() as u64,
@@ -115,7 +128,8 @@ impl Node for DebugViewmodeNode {
             DebugViewmode::Normals => 1,
             DebugViewmode::Depth => 2,
             DebugViewmode::Velocity => 3,
-            DebugViewmode::Prepass => 4,
+            DebugViewmode::Roughness => 4,
+            DebugViewmode::EntityId => 5,
         };
         let uniform_data = [mode_value, 0u32, 0u32, 0u32];
 
@@ -137,6 +151,7 @@ impl Node for DebugViewmodeNode {
                         tex2d_entry(4, true),
                         tex2d_entry(5, true),
                         sampler_entry(6, true),
+                        uint_tex2d_entry(7),
                     ],
                 });
 
@@ -161,6 +176,7 @@ impl Node for DebugViewmodeNode {
         let main_depth_tex = context.texture(&standard_resources::main_depth());
         let prepass_normal_tex = context.texture(&standard_resources::prepass_normal());
         let prepass_velocity_tex = context.texture(&standard_resources::prepass_velocity());
+        let prepass_entity_id_tex = context.texture(&standard_resources::prepass_entity_id());
         let camera_buf = context.buffer(&standard_resources::camera_buffer());
 
         let sampler = context.get_sampler(SamplerKey {
@@ -186,6 +202,7 @@ impl Node for DebugViewmodeNode {
                 main_depth_tex.view_id,
                 prepass_normal_tex.id,
                 prepass_velocity_tex.id,
+                prepass_entity_id_tex.id,
             ],
             |ctx| {
                 ctx.device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -219,6 +236,10 @@ impl Node for DebugViewmodeNode {
                         wgpu::BindGroupEntry {
                             binding: 6,
                             resource: wgpu::BindingResource::Sampler(&sampler),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 7,
+                            resource: wgpu::BindingResource::TextureView(&prepass_entity_id_tex.view),
                         },
                     ],
                 })

@@ -28,6 +28,20 @@ pub(crate) fn depth_tex2d_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
     }
 }
 
+/// Creates a fragment-stage 2D unsigned-integer texture `BindGroupLayoutEntry`.
+pub(crate) fn uint_tex2d_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Uint,
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        },
+        count: None,
+    }
+}
+
 /// Creates a fragment-stage sampler `BindGroupLayoutEntry`.
 pub(crate) fn sampler_entry(binding: u32, filtering: bool) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {

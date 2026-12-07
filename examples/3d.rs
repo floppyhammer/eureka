@@ -119,19 +119,6 @@ fn main() {
             },
         ));
 
-        // 旋转立方体
-        world.ecs.spawn((
-            Name("Cube".into()),
-            CTransform3d(Transform3d {
-                position: Vec3::new(2.0, 1.2, 2.0),
-                scale: Vec3::splat(0.5),
-                ..Transform3d::default()
-            }),
-            GlobalTransform::default(),
-            AssetPending(asset_dir.join("models/cube/cube.obj")),
-            RotatingLogic,
-        ));
-
         // 金属球 (MetalRoughSpheres)
         world.ecs.spawn((
             Name("Spheres".into()),
@@ -152,17 +139,6 @@ fn main() {
             AssetPending(asset_dir.join("models/Bistro.glb")), // "models/Sponza/Sponza.gltf"
         ));
 
-        // 镜面立方体 (Mirror Cube)
-        world.ecs.spawn((
-            Name("MirrorCube".into()),
-            CTransform3d(Transform3d {
-                position: Vec3::new(-2.0, 1.5, 0.0),
-                ..Transform3d::default()
-            }),
-            GlobalTransform::default(),
-            AssetPending(asset_dir.join("models/mirror_cube/gltf/mirror_cube.gltf")),
-        ));
-
         // 卡通猫 (Toon Cat - 骨骼动画模型)
         world.ecs.spawn((
             Name("ToonCat".into()),
@@ -174,18 +150,6 @@ fn main() {
             GlobalTransform::default(),
             AssetPending(asset_dir.join("models/toon_cat/scene.gltf")),
         ));
-    });
-
-    // 添加自定义更新逻辑：3D 旋转
-    app.add_update(|app, dt| {
-        let world = &mut app.world;
-        for transform in world
-            .ecs
-            .query_mut::<&mut CTransform3d>()
-            .with::<&RotatingLogic>()
-        {
-            transform.0.rotation *= Quat::from_rotation_y(dt);
-        }
     });
 
     // 添加自定义更新逻辑：漂浮

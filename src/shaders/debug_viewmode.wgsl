@@ -1,5 +1,5 @@
 // Debug Viewmode shader: visualizes intermediate render buffers
-// Viewmode enum: 0=Default(pass-through), 1=Normals, 2=Depth, 3=Velocity, 4=Prepass
+// Viewmode enum: 0=Default(pass-through), 1=Normals, 2=Depth, 3=Velocity, 4=Roughness, 5=EntityId
 
 #import eureka::camera::Camera
 
@@ -41,12 +41,20 @@ var t_prepass_velocity: texture_2d<f32>;
 
 @group(0) @binding(6)
 var s_linear: sampler;
+@group(0) @binding(7)
+var t_prepass_entity_id: texture_2d<u32>;
+
+fn uv_to_texel_coord(uv: vec2<f32>, dims: vec2<u32>) -> vec2<i32> {
+    let coord = vec2<i32>(i32(uv.x * f32(dims.x)), i32(uv.y * f32(dims.y)));
+    return vec2<i32>(
+        clamp(coord.x, 0, i32(dims.x) - 1),
+        clamp(coord.y, 0, i32(dims.y) - 1),
+    );
+}
 
 fn sample_depth(uv: vec2<f32>) -> f32 {
     let dims = textureDimensions(t_main_depth);
-    let coord = vec2<i32>(i32(uv.x * f32(dims.x)), i32(uv.y * f32(dims.y)));
-    let clampedCoord = vec2<i32>(clamp(coord.x, 0, i32(dims.x) - 1), clamp(coord.y, 0, i32(dims.y) - 1));
-    return textureLoad(t_main_depth, clampedCoord, 0);
+    return textureLoad(t_main_depth, uv_to_texel_coord(uv, dims), 0);
 }
 
 @fragment
@@ -61,12 +69,9 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 
     // Mode 1: Normals - visualize view-space normals as RGB
     if (mode == 1u) {
-        let normal_raw = textureSample(t_prepass_normal, s_linear, uv);
-        // Normal is stored in RGB channels (view-space normal)
-        let normal = normalize(normal_raw.rgb);
-        // Map from [-1,1] to [0,1] for visualization
-        let color = normal * 0.5 + 0.5;
-        return vec4<f32>(color.x, color.y, color.z, 1.0);
+        // prepass_normal.rgb already stores view_normal * 0.5 + 0.5 in [0, 1]
+        let normal_color = textureSample(t_prepass_normal, s_linear, uv).rgb;
+        return vec4<f32>(normal_color, 1.0);
     }
 
     // Mode 2: Depth - visualize depth buffer
@@ -94,16 +99,26 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         return vec4<f32>(finalColor.x, finalColor.y, finalColor.z, 1.0);
     }
 
-    // Mode 4: Prepass - visualize full prepass normal/roughness buffer
+    // Mode 4: Roughness - visualize prepass roughness (A channel) as grayscale
     if (mode == 4u) {
-        let prepass = textureSample(t_prepass_normal, s_linear, uv);
-        // RGB = view-space normal, A = roughness
-        let normal = normalize(prepass.rgb);
-        let color = normal * 0.5 + 0.5;
-        // Overlay roughness as brightness
-        let roughness = prepass.a;
-        let finalColor = mix(color, vec3<f32>(roughness), 0.3);
-        return vec4<f32>(finalColor.x, finalColor.y, finalColor.z, 1.0);
+        let roughness = textureSample(t_prepass_normal, s_linear, uv).a;
+        return vec4<f32>(roughness, roughness, roughness, 1.0);
+    }
+
+    // Mode 5: EntityId - visualize prepass pick/entity ID with deterministic hash color
+    if (mode == 5u) {
+        let dims = textureDimensions(t_prepass_entity_id);
+        let entity_id = textureLoad(t_prepass_entity_id, uv_to_texel_coord(uv, dims), 0).r;
+        if (entity_id == 0u) {
+            return vec4<f32>(0.0, 0.0, 0.0, 1.0);
+        }
+        var h = entity_id * 747796405u + 2891336453u;
+        h = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;
+        h = (h >> 22u) ^ h;
+        let r = f32((h >> 0u) & 0xFFu) / 255.0;
+        let g = f32((h >> 8u) & 0xFFu) / 255.0;
+        let b = f32((h >> 16u) & 0xFFu) / 255.0;
+        return vec4<f32>(r, g, b, 1.0);
     }
 
     // Fallback

@@ -266,8 +266,18 @@ impl EguiMain {
                                 if ui
                                     .selectable_value(
                                         &mut config.debug_viewmode,
-                                        DebugViewmode::Prepass,
-                                        "Prepass (Normal + Roughness)",
+                                        DebugViewmode::Roughness,
+                                        "Roughness",
+                                    )
+                                    .changed()
+                                {
+                                    *config_changed = true;
+                                }
+                                if ui
+                                    .selectable_value(
+                                        &mut config.debug_viewmode,
+                                        DebugViewmode::EntityId,
+                                        "Entity ID",
                                     )
                                     .changed()
                                 {

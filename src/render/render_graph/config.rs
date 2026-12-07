@@ -15,7 +15,8 @@ pub enum DebugViewmode {
     Normals,      // 法线可视化 (RGB = XYZ)
     Depth,        // 深度缓冲区 (线性化深度)
     Velocity,     // 运动矢量 (Motion Vectors)
-    Prepass,      // PrePass 法线/粗糙度 (RGBA)
+    Roughness,    // 粗糙度可视化 (灰度)
+    EntityId,     // 实体拾取 ID 可视化 (伪彩色)
 }
 
 /// 阴影渲染配置
