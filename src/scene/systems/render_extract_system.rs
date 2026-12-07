@@ -184,55 +184,84 @@ pub(crate) fn extract_render_objects(ecs: &mut World) -> Extracted {
                     extracted.skin_matrices.push(m.to_cols_array_2d());
                 }
 
-                if has_prev && skeleton.prev_skin_matrices[s_idx] != *skin_mats {
-                    let prev_offset = extracted.skin_matrices.len() as u32;
-                    prev_skin_offsets.push(prev_offset);
-                    for m in &skeleton.prev_skin_matrices[s_idx] {
-                        extracted.skin_matrices.push(m.to_cols_array_2d());
-                    }
-                } else {
-                    prev_skin_offsets.push(offset);
+            if has_prev && skeleton.prev_skin_matrices[s_idx] != *skin_mats {
+                let prev_offset = extracted.skin_matrices.len() as u32;
+                prev_skin_offsets.push(prev_offset);
+                for m in &skeleton.prev_skin_matrices[s_idx] {
+                    extracted.skin_matrices.push(m.to_cols_array_2d());
                 }
+            } else {
+                prev_skin_offsets.push(offset);
             }
+        }
+    }
+
+    let has_prev_models = model.prev_mesh_models.len() == model.meshes.len();
+
+    for i in 0..model.meshes.len() {
+        let local_mesh_transform = model.mesh_transforms[i];
+        let combined = global_transform.combine(&local_mesh_transform);
+        let cur_model = combined.matrix().to_cols_array_2d();
+        let prev_model = if has_prev_models {
+            model.prev_mesh_models[i]
+        } else {
+            cur_model
+        };
+
+        let skin_idx = model.mesh_skins.get(i).and_then(|s| *s);
+        let skin_offset = skin_idx
+            .and_then(|s_idx| skin_offsets.get(s_idx).copied())
+            .unwrap_or(u32::MAX);
+        let prev_skin_offset = skin_idx
+            .and_then(|s_idx| prev_skin_offsets.get(s_idx).copied())
+            .unwrap_or(u32::MAX);
+
+        extracted.meshes.push(ExtractedMesh {
+            transform: combined,
+            prev_model,
+            mesh_id: model.meshes[i],
+            material_id: model.materials[i],
+            skin_offset,
+            prev_skin_offset,
+            pick_id,
+        });
+    }
+}
+
+    extracted
+}
+
+/// Commit the current frame's camera, model, and skeleton transforms as the
+/// previous-frame history for velocity buffer computation.
+/// Should only be called once the extracted frame is actually accepted by the render thread.
+pub(crate) fn commit_render_history(ecs: &mut World) {
+    for (camera, global, _) in
+        ecs.query_mut::<(&mut Camera3dComponent, &GlobalTransform, &ActiveCamera)>()
+    {
+        camera.update_after_extract(&global.0);
+    }
+
+    for (model, global) in ecs.query_mut::<(&mut crate::scene::d3::Model, &GlobalTransform)>() {
+        use crate::math::transform::Transform3d;
+
+        if let Some(ref mut skeleton) = model.skeleton {
             skeleton.prev_skin_matrices = skeleton.skin_matrices.clone();
         }
 
-        let has_prev_models = model.prev_mesh_models.len() == model.meshes.len();
+        let (scale, rotation, translation) = global.0.to_scale_rotation_translation();
+        let global_transform = Transform3d {
+            position: translation,
+            rotation,
+            scale,
+        };
+
         let mut cur_mesh_models = Vec::with_capacity(model.meshes.len());
-
         for i in 0..model.meshes.len() {
-            let local_mesh_transform = model.mesh_transforms[i];
-            let combined = global_transform.combine(&local_mesh_transform);
-            let cur_model = combined.matrix().to_cols_array_2d();
-            let prev_model = if has_prev_models {
-                model.prev_mesh_models[i]
-            } else {
-                cur_model
-            };
-            cur_mesh_models.push(cur_model);
-
-            let skin_idx = model.mesh_skins.get(i).and_then(|s| *s);
-            let skin_offset = skin_idx
-                .and_then(|s_idx| skin_offsets.get(s_idx).copied())
-                .unwrap_or(u32::MAX);
-            let prev_skin_offset = skin_idx
-                .and_then(|s_idx| prev_skin_offsets.get(s_idx).copied())
-                .unwrap_or(u32::MAX);
-
-            extracted.meshes.push(ExtractedMesh {
-                transform: combined,
-                prev_model,
-                mesh_id: model.meshes[i],
-                material_id: model.materials[i],
-                skin_offset,
-                prev_skin_offset,
-                pick_id,
-            });
+            let combined = global_transform.combine(&model.mesh_transforms[i]);
+            cur_mesh_models.push(combined.matrix().to_cols_array_2d());
         }
         model.prev_mesh_models = cur_mesh_models;
     }
-
-    extracted
 }
 
 fn extract_cameras(ecs: &mut World, extracted: &mut Extracted) {
@@ -240,13 +269,10 @@ fn extract_cameras(ecs: &mut World, extracted: &mut Extracted) {
 
     // 提取 3D 摄像机
     for (camera, global, _) in
-        ecs.query_mut::<(&mut Camera3dComponent, &GlobalTransform, &ActiveCamera)>()
+        ecs.query_mut::<(&Camera3dComponent, &GlobalTransform, &ActiveCamera)>()
     {
         let uniform = camera.build_uniform(&global.0);
         extracted.cameras.add(CameraType::D3, uniform);
-
-        // 提取完成后，更新组件内的历史矩阵，供下一帧 build_uniform 使用
-        camera.update_after_extract(&global.0);
     }
 
     // 提取 2D 摄像机
@@ -307,6 +333,7 @@ mod tests {
 
         // Frame 0: prev_model == cur_model, prev_skin_offset == skin_offset
         let frame0 = extract_render_objects(&mut ecs);
+        commit_render_history(&mut ecs);
         assert_eq!(frame0.meshes.len(), 1);
         let m0 = frame0.meshes[0];
         assert_eq!(m0.prev_model, m0.transform.matrix().to_cols_array_2d());

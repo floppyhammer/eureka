@@ -46,6 +46,11 @@ impl World {
         crate::scene::systems::extract_render_objects(&mut self.ecs)
     }
 
+    /// 提交当前帧的变换历史（仅在渲染命令成功发送给渲染线程后调用）
+    pub(crate) fn commit_render_history(&mut self) {
+        crate::scene::systems::commit_render_history(&mut self.ecs);
+    }
+
     pub fn input(&mut self, input_server: &mut InputServer) {
         crate::scene::systems::handle_input(&mut self.ecs, input_server);
     }

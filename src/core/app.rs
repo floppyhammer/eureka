@@ -335,20 +335,25 @@ impl App {
             &mut render_world.imported_texture_cache.write().unwrap(),
         );
 
-        if let Err(e) = render_world
+        match render_world
             .sender
             .try_send(RenderCommand::Render(extracted, tris, textures_delta, scale_factor))
         {
-            let unsent_cmd = match e {
-                std::sync::mpsc::TrySendError::Full(c) => Some(c),
-                std::sync::mpsc::TrySendError::Disconnected(c) => Some(c),
-            };
-            if let Some(RenderCommand::Render(unsent_extracted, _, unsent_delta, _)) = unsent_cmd {
-                if unsent_extracted.pick_request.is_some() && self.pending_pick.is_none() {
-                    self.pending_pick = unsent_extracted.pick_request;
-                }
-                if let Some(egui) = &mut self.egui_main {
-                    egui.recover_textures_delta(unsent_delta);
+            Ok(()) => {
+                self.world.commit_render_history();
+            }
+            Err(e) => {
+                let unsent_cmd = match e {
+                    std::sync::mpsc::TrySendError::Full(c) => Some(c),
+                    std::sync::mpsc::TrySendError::Disconnected(c) => Some(c),
+                };
+                if let Some(RenderCommand::Render(unsent_extracted, _, unsent_delta, _)) = unsent_cmd {
+                    if unsent_extracted.pick_request.is_some() && self.pending_pick.is_none() {
+                        self.pending_pick = unsent_extracted.pick_request;
+                    }
+                    if let Some(egui) = &mut self.egui_main {
+                        egui.recover_textures_delta(unsent_delta);
+                    }
                 }
             }
         }

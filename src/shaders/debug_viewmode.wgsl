@@ -42,6 +42,13 @@ var t_prepass_velocity: texture_2d<f32>;
 @group(0) @binding(6)
 var s_linear: sampler;
 
+fn sample_depth(uv: vec2<f32>) -> f32 {
+    let dims = textureDimensions(t_main_depth);
+    let coord = vec2<i32>(i32(uv.x * f32(dims.x)), i32(uv.y * f32(dims.y)));
+    let clampedCoord = vec2<i32>(clamp(coord.x, 0, i32(dims.x) - 1), clamp(coord.y, 0, i32(dims.y) - 1));
+    return textureLoad(t_main_depth, clampedCoord, 0);
+}
+
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let mode = debug_uniforms.viewmode;
@@ -64,31 +71,26 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 
     // Mode 2: Depth - visualize depth buffer
     if (mode == 2u) {
-        let dims = textureDimensions(t_main_depth);
-        // Clamp texture coordinates to valid range for textureLoad
-        let coord = vec2<i32>(i32(uv.x * f32(dims.x)), i32(uv.y * f32(dims.y)));
-        let clampedCoord = vec2<i32>(min(coord.x, i32(dims.x) - 1), min(coord.y, i32(dims.y) - 1));
-        let depth = textureLoad(t_main_depth, clampedCoord, 0);
+        let depth = sample_depth(uv);
         // Reverse-Z: already in [0, 1] range with 1=near (white), 0=far (black)
-        let depthColor = depth;
-        return vec4<f32>(depthColor, depthColor, depthColor, 1.0);
+        return vec4<f32>(depth, depth, depth, 1.0);
     }
 
     // Mode 3: Velocity - visualize motion vectors
     if (mode == 3u) {
+        let depth = sample_depth(uv);
+        if (depth <= 0.0) {
+            return vec4<f32>(0.0, 0.0, 0.0, 1.0);
+        }
+
         let velocity = textureSample(t_prepass_velocity, s_linear, uv).rg;
-        // Visualize velocity as color
         let velLength = length(velocity);
-        // Use a large multiplier to make small motion vectors visible
-        // Motion vectors are typically in the range of 0.0001 to 0.01
-        let scaledLength = velLength * 500.0;
-        let dir = velocity / max(velLength, 0.0001);
-        // Color based on direction (vec2)
+        // Smoothly map small motion vectors (e.g. 0.0001..0.01) into [0, 1]
+        let intensity = 1.0 - exp(-velLength * 500.0);
+        let dir = select(vec2<f32>(0.0), velocity / max(velLength, 0.00001), velLength > 0.00001);
         let color = dir * 0.5 + 0.5;
-        // Use logarithmic scale for better visibility across magnitudes
-        let intensity = min(scaledLength, 1.0);
-        // Add a base brightness so even zero-velocity pixels are distinguishable from background
-        let finalColor = mix(vec3<f32>(0.01), vec3<f32>(color, 0.0), intensity);
+        // Neutral gray base for stationary geometry so it stays distinguishable from background
+        let finalColor = mix(vec3<f32>(0.12), vec3<f32>(color, 0.0), intensity);
         return vec4<f32>(finalColor.x, finalColor.y, finalColor.z, 1.0);
     }
 
