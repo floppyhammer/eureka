@@ -6,6 +6,8 @@ const NODE_WIDTH: f32 = 160.0;
 const NODE_HEIGHT: f32 = 50.0;
 const COL_WIDTH: f32 = 270.0;
 const ROW_HEIGHT: f32 = 80.0;
+const MIN_ZOOM: f32 = 0.15;
+const MAX_ZOOM: f32 = 2.5;
 
 impl EguiMain {
     pub fn auto_layout(&mut self, render_graph: &RenderGraph) {
@@ -116,7 +118,9 @@ impl EguiMain {
         let avail_w = (canvas_size.x - padding * 2.0).max(1.0);
         let avail_h = (canvas_size.y - padding * 2.0).max(1.0);
 
-        let zoom = (avail_w / content_w).min(avail_h / content_h).clamp(0.4, 2.5);
+        let zoom = (avail_w / content_w)
+            .min(avail_h / content_h)
+            .clamp(MIN_ZOOM, MAX_ZOOM);
         self.canvas_zoom = zoom;
         self.canvas_pan = egui::vec2(
             (canvas_size.x - content_w * zoom) * 0.5 - min_x * zoom,
@@ -163,10 +167,10 @@ pub(super) fn show_render_graph_window(
                             self.canvas_zoom = 1.0;
                         }
                         if ui.button("+").on_hover_text("Zoom in").clicked() {
-                            self.canvas_zoom = (self.canvas_zoom * 1.15).min(2.5);
+                            self.canvas_zoom = (self.canvas_zoom * 1.15).min(MAX_ZOOM);
                         }
                         if ui.button("-").on_hover_text("Zoom out").clicked() {
-                            self.canvas_zoom = (self.canvas_zoom / 1.15).max(0.4);
+                            self.canvas_zoom = (self.canvas_zoom / 1.15).max(MIN_ZOOM);
                         }
                         ui.separator();
                         let total_edges: usize = dependencies.values().map(|v| v.len()).sum();
@@ -186,13 +190,23 @@ pub(super) fn show_render_graph_window(
                         self.fit_to_view(canvas_rect.size());
                     }
 
-                    // Mouse wheel zoom - smooth & proportional (smooth_scroll_delta is in pixels)
+                    // Mouse wheel zoom - smooth & proportional, centered on cursor
                     if response.hovered() {
-                        let scroll = ctx.input(|i| i.smooth_scroll_delta.y);
+                        let (scroll, hover_pos) =
+                            ctx.input(|i| (i.smooth_scroll_delta.y, i.pointer.hover_pos()));
                         if scroll.abs() > 0.5 {
+                            let old_zoom = self.canvas_zoom;
                             // ~100 px scroll -> ~26% zoom change (e^0.003*100 ≈ 1.35)
                             let factor = (scroll * 0.003_f32).exp();
-                            self.canvas_zoom = (self.canvas_zoom * factor).clamp(0.4, 2.5);
+                            let new_zoom = (old_zoom * factor).clamp(MIN_ZOOM, MAX_ZOOM);
+                            if (new_zoom - old_zoom).abs() > f32::EPSILON {
+                                if let Some(mouse_pos) = hover_pos {
+                                    let cursor_rel = mouse_pos - canvas_rect.min;
+                                    self.canvas_pan = cursor_rel
+                                        - (cursor_rel - self.canvas_pan) * (new_zoom / old_zoom);
+                                }
+                                self.canvas_zoom = new_zoom;
+                            }
                         }
                     }
 
@@ -315,14 +329,6 @@ pub(super) fn show_render_graph_window(
                         // Connector circles
                         painter.circle_filled(p1, 3.5 * zoom.max(0.6), stroke.color);
                         painter.circle_filled(p2, 3.5 * zoom.max(0.6), stroke.color);
-
-                        // Directional arrow at destination port
-                        let arrow_len = 8.0 * zoom.max(0.6);
-                        let arrow_w = 4.0 * zoom.max(0.6);
-                        let a1 = p2 - egui::vec2(arrow_len, -arrow_w);
-                        let a2 = p2 - egui::vec2(arrow_len, arrow_w);
-                        painter.line_segment([a1, p2], stroke);
-                        painter.line_segment([a2, p2], stroke);
 
                         // Draw resource info labels only on highlighted edges (related to selected/hovered node)
                         if is_related {
