@@ -42,17 +42,29 @@ pub(crate) const MAX_CAMERAS: u32 = 16;
 // This is so we can store this in a buffer.
 #[derive(Debug, Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct CameraUniform {
+    /// 相机世界空间位置 (xyz, w=1.0)
     pub(crate) view_position: [f32; 4],
+    /// 视图矩阵 (World -> View)
     pub(crate) view: [[f32; 4]; 4],
+    /// 投影矩阵 (View -> Clip)；开启 TAA 时包含当前帧亚像素 Jitter 偏移，关闭 TAA 时与 `unjittered_proj` 相等
     pub(crate) proj: [[f32; 4]; 4],
+    /// 视图投影矩阵 (`proj * view`)；开启 TAA 时含 Jitter，关闭 TAA 时与 `unjittered_view_proj` 相等
     pub(crate) view_proj: [[f32; 4]; 4],
-    pub(crate) unjittered_proj: [[f32; 4]; 4],     // 新增
-    pub(crate) unjittered_view_proj: [[f32; 4]; 4],// 新增
+    /// 未加 Jitter 的投影矩阵；开启 TAA 时与 `proj` 不同，关闭 TAA 时两者相等
+    pub(crate) unjittered_proj: [[f32; 4]; 4],
+    /// 未加 Jitter 的视图投影矩阵 (`unjittered_proj * view`)，用于 Velocity 计算等；关闭 TAA 时与 `view_proj` 相等
+    pub(crate) unjittered_view_proj: [[f32; 4]; 4],
+    /// `proj` 的逆矩阵
     pub(crate) inv_proj: [[f32; 4]; 4],
+    /// `view` 的逆矩阵 (View -> World)
     pub(crate) inv_view: [[f32; 4]; 4],
+    /// `view_proj` 的逆矩阵（含 Jitter，关闭 TAA 时与 `inv_unjittered_view_proj` 相等）
     pub(crate) inv_view_proj: [[f32; 4]; 4],
-    pub(crate) inv_unjittered_view_proj: [[f32; 4]; 4], // 新增
+    /// `unjittered_view_proj` 的逆矩阵（不含 Jitter，关闭 TAA 时与 `inv_view_proj` 相等）
+    pub(crate) inv_unjittered_view_proj: [[f32; 4]; 4],
+    /// 上一帧的未加 Jitter 视图投影矩阵，用于计算 Motion Vectors
     pub(crate) prev_view_proj: [[f32; 4]; 4],
+    /// TAA 亚像素抖动偏移：(cur_x, cur_y, prev_x, prev_y)（NDC 空间）；关闭 TAA 时为全 0
     pub(crate) jitter: [f32; 4],
     pub(crate) ssao_enabled: u32,
     pub(crate) volumetric_enabled: u32,
@@ -70,12 +82,12 @@ impl Default for CameraUniform {
             view: Mat4::IDENTITY.to_cols_array_2d(),
             proj: Mat4::IDENTITY.to_cols_array_2d(),
             view_proj: Mat4::IDENTITY.to_cols_array_2d(),
-            unjittered_proj: Mat4::IDENTITY.to_cols_array_2d(),      // 新增
-            unjittered_view_proj: Mat4::IDENTITY.to_cols_array_2d(), // 新增
+            unjittered_proj: Mat4::IDENTITY.to_cols_array_2d(),
+            unjittered_view_proj: Mat4::IDENTITY.to_cols_array_2d(),
             inv_proj: Mat4::IDENTITY.to_cols_array_2d(),
             inv_view: Mat4::IDENTITY.to_cols_array_2d(),
             inv_view_proj: Mat4::IDENTITY.to_cols_array_2d(),
-            inv_unjittered_view_proj: Mat4::IDENTITY.to_cols_array_2d(), // 新增
+            inv_unjittered_view_proj: Mat4::IDENTITY.to_cols_array_2d(),
             prev_view_proj: Mat4::IDENTITY.to_cols_array_2d(),
             jitter: [0.0; 4],
             ssao_enabled: 0,
@@ -102,5 +114,3 @@ impl CameraUniform {
         Self::get_uniform_offset_unit() * MAX_CAMERAS
     }
 }
-
-
