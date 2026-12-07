@@ -98,7 +98,8 @@ fn passes_hiz_occlusion_culling(m_meta: MeshMetadata, model: mat4x4<f32>) -> boo
 
     for (var i = 0u; i < 8u; i = i + 1u) {
         let world_pos = model * vec4<f32>(corners[i], 1.0);
-        let clip_pos = camera.view_proj * world_pos;
+        // Hi-Z 金字塔来自上一帧的深度缓冲，必须用上一帧的 prev_view_proj 重投影才能对齐！
+        let clip_pos = camera.prev_view_proj * world_pos;
 
         if (clip_pos.w <= 0.0) {
             near_clipped_count = near_clipped_count + 1u;
@@ -118,15 +119,13 @@ fn passes_hiz_occlusion_culling(m_meta: MeshMetadata, model: mat4x4<f32>) -> boo
         }
     }
 
-    if (near_clipped_count == 8u) {
-        return false;
-    }
+    // 上一帧被近平面裁剪或超出上一帧屏幕边界的物体，上一帧 Hi-Z 没有完整深度信息，保守保留
     if (near_clipped_count > 0u) {
         return true;
     }
-
-    uv_min = clamp(uv_min, vec2<f32>(0.0), vec2<f32>(1.0));
-    uv_max = clamp(uv_max, vec2<f32>(0.0), vec2<f32>(1.0));
+    if (uv_min.x < 0.0 || uv_min.y < 0.0 || uv_max.x > 1.0 || uv_max.y > 1.0) {
+        return true;
+    }
 
     let bbox_pixel_size = max(
         (uv_max.x - uv_min.x) * f32(params.screen_width),
@@ -139,10 +138,7 @@ fn passes_hiz_occlusion_culling(m_meta: MeshMetadata, model: mat4x4<f32>) -> boo
         params.max_mip_level
     );
 
-    let mip_dims = max(
-        vec2<i32>(i32(params.screen_width) >> mip_level, i32(params.screen_height) >> mip_level),
-        vec2<i32>(1)
-    );
+    let mip_dims = vec2<i32>(textureDimensions(hiz_texture, i32(mip_level)));
 
     let texel_min = clamp(vec2<i32>(uv_min * vec2<f32>(mip_dims)), vec2<i32>(0), mip_dims - vec2<i32>(1));
     let texel_max = clamp(vec2<i32>(uv_max * vec2<f32>(mip_dims)), vec2<i32>(0), mip_dims - vec2<i32>(1));

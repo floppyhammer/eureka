@@ -40,25 +40,32 @@ fn merge_depth(d0: f32, d1: f32, d2: f32, d3: f32, depth_mode: u32) -> f32 {
 @compute @workgroup_size(16, 16, 1)
 fn downsample(@builtin(global_invocation_id) global_id: vec3<u32>) {
     let dst_coords = vec2<i32>(global_id.xy);
+    let dst_dims = vec2<i32>(textureDimensions(u_dst_depth));
+    if (dst_coords.x >= dst_dims.x || dst_coords.y >= dst_dims.y) {
+        return;
+    }
+
+    // 直接从当前绑定的 src mip view 获取真实尺寸，避免多 mip 共用同一个 uniform buffer 被循环覆盖
+    let src_dims = vec2<i32>(textureDimensions(u_src_depth));
+    let max_src = src_dims - vec2<i32>(1);
     let src_base = dst_coords * 2;
 
-    let max_src_x = i32(params.src_width) - 1;
-    let max_src_y = i32(params.src_height) - 1;
+    // 当源分辨率为奇数时，最后一个输出像素需要额外覆盖边缘多出来的 1 列/行，防止右侧/底部深度丢失
+    let extra_x = select(1, 2, (src_dims.x & 1) == 1 && src_dims.x > 1 && dst_coords.x == dst_dims.x - 1);
+    let extra_y = select(1, 2, (src_dims.y & 1) == 1 && src_dims.y > 1 && dst_coords.y == dst_dims.y - 1);
 
-    let c0 = min(src_base, vec2<i32>(max_src_x, max_src_y));
-    let c1 = min(src_base + vec2<i32>(1, 0), vec2<i32>(max_src_x, max_src_y));
-    let c2 = min(src_base + vec2<i32>(0, 1), vec2<i32>(max_src_x, max_src_y));
-    let c3 = min(src_base + vec2<i32>(1, 1), vec2<i32>(max_src_x, max_src_y));
-
-    let d0 = textureLoad(u_src_depth, c0, 0).r;
-    let d1 = textureLoad(u_src_depth, c1, 0).r;
-    let d2 = textureLoad(u_src_depth, c2, 0).r;
-    let d3 = textureLoad(u_src_depth, c3, 0).r;
-
-    let conservative_depth = merge_depth(d0, d1, d2, d3, params.depth_mode);
-
-    let dst_dims = vec2<i32>(textureDimensions(u_dst_depth));
-    if (dst_coords.x < dst_dims.x && dst_coords.y < dst_dims.y) {
-        textureStore(u_dst_depth, dst_coords, vec4<f32>(conservative_depth, 0.0, 0.0, 0.0));
+    var conservative_depth = textureLoad(u_src_depth, min(src_base, max_src), 0).r;
+    for (var dy = 0; dy <= extra_y; dy = dy + 1) {
+        for (var dx = 0; dx <= extra_x; dx = dx + 1) {
+            let c = min(src_base + vec2<i32>(dx, dy), max_src);
+            let d = textureLoad(u_src_depth, c, 0).r;
+            if (params.depth_mode == 0u) {
+                conservative_depth = max(conservative_depth, d);
+            } else {
+                conservative_depth = min(conservative_depth, d);
+            }
+        }
     }
+
+    textureStore(u_dst_depth, dst_coords, vec4<f32>(conservative_depth, 0.0, 0.0, 0.0));
 }
