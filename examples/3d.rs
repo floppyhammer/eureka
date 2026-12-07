@@ -149,7 +149,7 @@ fn main() {
             Name("Ground".to_string()),
             Transform3d::default(),
             GlobalTransform::default(),
-            AssetPending(asset_dir.join("models/ground.glb")), // "models/Sponza/Sponza.gltf"
+            AssetPending(asset_dir.join("models/Bistro.glb")), // "models/Sponza/Sponza.gltf"
         ));
 
         // 镜面立方体 (Mirror Cube)

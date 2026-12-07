@@ -315,6 +315,125 @@ impl Model {
         })
     }
 
+    /// Converts a decoded glTF image into `RawTextureData`.
+    /// When `allow_r8` is true (e.g. occlusion maps that only sample `.r`), `R8` images
+    /// are kept as `R8Unorm` without expanding to RGBA8.
+    fn gltf_image_to_raw_texture(
+        img: &gltf::image::Data,
+        name: String,
+        srgb: bool,
+        allow_r8: bool,
+    ) -> RawTextureData {
+        if allow_r8 && img.format == gltf::image::Format::R8 {
+            return RawTextureData {
+                name,
+                pixels: img.pixels.clone(),
+                width: img.width,
+                height: img.height,
+                format: wgpu::TextureFormat::R8Unorm,
+            };
+        }
+
+        let format = if srgb {
+            wgpu::TextureFormat::Rgba8UnormSrgb
+        } else {
+            wgpu::TextureFormat::Rgba8Unorm
+        };
+        let pixel_count = img.width as usize * img.height as usize;
+
+        let pixels = match img.format {
+            gltf::image::Format::R8 => {
+                let mut rgba = Vec::with_capacity(pixel_count * 4);
+                for &r in &img.pixels {
+                    rgba.extend_from_slice(&[r, r, r, 255]);
+                }
+                rgba
+            }
+            gltf::image::Format::R8G8 => {
+                let mut rgba = Vec::with_capacity(pixel_count * 4);
+                for c in img.pixels.chunks_exact(2) {
+                    rgba.extend_from_slice(&[c[0], c[0], c[0], c[1]]);
+                }
+                rgba
+            }
+            gltf::image::Format::R8G8B8 => {
+                let mut rgba = Vec::with_capacity(pixel_count * 4);
+                for c in img.pixels.chunks_exact(3) {
+                    rgba.extend_from_slice(&[c[0], c[1], c[2], 255]);
+                }
+                rgba
+            }
+            gltf::image::Format::R8G8B8A8 => img.pixels.clone(),
+            gltf::image::Format::R16 => {
+                let mut rgba = Vec::with_capacity(pixel_count * 4);
+                for c in img.pixels.chunks_exact(2) {
+                    let v = (u16::from_ne_bytes([c[0], c[1]]) >> 8) as u8;
+                    rgba.extend_from_slice(&[v, v, v, 255]);
+                }
+                rgba
+            }
+            gltf::image::Format::R16G16 => {
+                let mut rgba = Vec::with_capacity(pixel_count * 4);
+                for c in img.pixels.chunks_exact(4) {
+                    let r = (u16::from_ne_bytes([c[0], c[1]]) >> 8) as u8;
+                    let a = (u16::from_ne_bytes([c[2], c[3]]) >> 8) as u8;
+                    rgba.extend_from_slice(&[r, r, r, a]);
+                }
+                rgba
+            }
+            gltf::image::Format::R16G16B16 => {
+                let mut rgba = Vec::with_capacity(pixel_count * 4);
+                for c in img.pixels.chunks_exact(6) {
+                    let r = (u16::from_ne_bytes([c[0], c[1]]) >> 8) as u8;
+                    let g = (u16::from_ne_bytes([c[2], c[3]]) >> 8) as u8;
+                    let b = (u16::from_ne_bytes([c[4], c[5]]) >> 8) as u8;
+                    rgba.extend_from_slice(&[r, g, b, 255]);
+                }
+                rgba
+            }
+            gltf::image::Format::R16G16B16A16 => {
+                let mut rgba = Vec::with_capacity(pixel_count * 4);
+                for c in img.pixels.chunks_exact(8) {
+                    let r = (u16::from_ne_bytes([c[0], c[1]]) >> 8) as u8;
+                    let g = (u16::from_ne_bytes([c[2], c[3]]) >> 8) as u8;
+                    let b = (u16::from_ne_bytes([c[4], c[5]]) >> 8) as u8;
+                    let a = (u16::from_ne_bytes([c[6], c[7]]) >> 8) as u8;
+                    rgba.extend_from_slice(&[r, g, b, a]);
+                }
+                rgba
+            }
+            gltf::image::Format::R32G32B32FLOAT => {
+                let mut rgba = Vec::with_capacity(pixel_count * 4);
+                for c in img.pixels.chunks_exact(12) {
+                    let r = (f32::from_ne_bytes([c[0], c[1], c[2], c[3]]).clamp(0.0, 1.0) * 255.0) as u8;
+                    let g = (f32::from_ne_bytes([c[4], c[5], c[6], c[7]]).clamp(0.0, 1.0) * 255.0) as u8;
+                    let b = (f32::from_ne_bytes([c[8], c[9], c[10], c[11]]).clamp(0.0, 1.0) * 255.0) as u8;
+                    rgba.extend_from_slice(&[r, g, b, 255]);
+                }
+                rgba
+            }
+            gltf::image::Format::R32G32B32A32FLOAT => {
+                let mut rgba = Vec::with_capacity(pixel_count * 4);
+                for c in img.pixels.chunks_exact(16) {
+                    let r = (f32::from_ne_bytes([c[0], c[1], c[2], c[3]]).clamp(0.0, 1.0) * 255.0) as u8;
+                    let g = (f32::from_ne_bytes([c[4], c[5], c[6], c[7]]).clamp(0.0, 1.0) * 255.0) as u8;
+                    let b = (f32::from_ne_bytes([c[8], c[9], c[10], c[11]]).clamp(0.0, 1.0) * 255.0) as u8;
+                    let a = (f32::from_ne_bytes([c[12], c[13], c[14], c[15]]).clamp(0.0, 1.0) * 255.0) as u8;
+                    rgba.extend_from_slice(&[r, g, b, a]);
+                }
+                rgba
+            }
+        };
+
+        RawTextureData {
+            name,
+            pixels,
+            width: img.width,
+            height: img.height,
+            format,
+        }
+    }
+
     fn parse_gltf<P: AsRef<Path>>(path: P) -> Result<RawModelData> {
         log::info!("Starting background parse for glTF: {:?}", path.as_ref());
         let (document, buffers, images) = gltf::import(path.as_ref())?;
@@ -326,59 +445,22 @@ impl Model {
 
             let color_texture = pbr.base_color_texture().map(|t| {
                 let img = &images[t.texture().source().index()];
-                let (data, format) = match img.format {
-                    gltf::image::Format::R8G8B8 => {
-                        let mut rgba =
-                            Vec::with_capacity(img.width as usize * img.height as usize * 4);
-                        for chunk in img.pixels.chunks_exact(3) {
-                            rgba.push(chunk[0]);
-                            rgba.push(chunk[1]);
-                            rgba.push(chunk[2]);
-                            rgba.push(255);
-                        }
-                        (rgba, wgpu::TextureFormat::Rgba8UnormSrgb)
-                    }
-                    gltf::image::Format::R8G8B8A8 => {
-                        (img.pixels.clone(), wgpu::TextureFormat::Rgba8UnormSrgb)
-                    }
-                    _ => (img.pixels.clone(), wgpu::TextureFormat::Rgba8UnormSrgb),
-                };
-
-                RawTextureData {
-                    name: format!("{}_color", m.name().unwrap_or("")),
-                    pixels: data,
-                    width: img.width,
-                    height: img.height,
-                    format,
-                }
+                Self::gltf_image_to_raw_texture(
+                    img,
+                    format!("{}_color", m.name().unwrap_or("")),
+                    true,
+                    false,
+                )
             });
 
             let normal_texture = m.normal_texture().map(|t| {
                 let img = &images[t.texture().source().index()];
-                let (data, format) = match img.format {
-                    gltf::image::Format::R8G8B8 => {
-                        let mut rgba =
-                            Vec::with_capacity(img.width as usize * img.height as usize * 4);
-                        for chunk in img.pixels.chunks_exact(3) {
-                            rgba.push(chunk[0]);
-                            rgba.push(chunk[1]);
-                            rgba.push(chunk[2]);
-                            rgba.push(255);
-                        }
-                        (rgba, wgpu::TextureFormat::Rgba8Unorm)
-                    }
-                    gltf::image::Format::R8G8B8A8 => {
-                        (img.pixels.clone(), wgpu::TextureFormat::Rgba8Unorm)
-                    }
-                    _ => (img.pixels.clone(), wgpu::TextureFormat::Rgba8Unorm),
-                };
-                RawTextureData {
-                    name: format!("{}_normal", m.name().unwrap_or("")),
-                    pixels: data,
-                    width: img.width,
-                    height: img.height,
-                    format,
-                }
+                Self::gltf_image_to_raw_texture(
+                    img,
+                    format!("{}_normal", m.name().unwrap_or("")),
+                    false,
+                    false,
+                )
             });
 
             let metallic_roughness_texture = m
@@ -386,86 +468,32 @@ impl Model {
                 .metallic_roughness_texture()
                 .map(|t| {
                     let img = &images[t.texture().source().index()];
-                    let (data, format) = match img.format {
-                        gltf::image::Format::R8G8B8 => {
-                            let mut rgba =
-                                Vec::with_capacity(img.width as usize * img.height as usize * 4);
-                            for chunk in img.pixels.chunks_exact(3) {
-                                rgba.push(chunk[0]);
-                                rgba.push(chunk[1]);
-                                rgba.push(chunk[2]);
-                                rgba.push(255);
-                            }
-                            (rgba, wgpu::TextureFormat::Rgba8Unorm)
-                        }
-                        gltf::image::Format::R8G8B8A8 => {
-                            (img.pixels.clone(), wgpu::TextureFormat::Rgba8Unorm)
-                        }
-                        _ => (img.pixels.clone(), wgpu::TextureFormat::Rgba8Unorm),
-                    };
-                    RawTextureData {
-                        name: format!("{}_metallic_roughness", m.name().unwrap_or("")),
-                        pixels: data,
-                        width: img.width,
-                        height: img.height,
-                        format,
-                    }
+                    Self::gltf_image_to_raw_texture(
+                        img,
+                        format!("{}_metallic_roughness", m.name().unwrap_or("")),
+                        false,
+                        false,
+                    )
                 });
 
             let occlusion_texture = m.occlusion_texture().map(|t| {
                 let img = &images[t.texture().source().index()];
-                let (data, format) = match img.format {
-                    gltf::image::Format::R8G8B8 => {
-                        let mut rgba =
-                            Vec::with_capacity(img.width as usize * img.height as usize * 4);
-                        for chunk in img.pixels.chunks_exact(3) {
-                            rgba.push(chunk[0]);
-                            rgba.push(chunk[1]);
-                            rgba.push(chunk[2]);
-                            rgba.push(255);
-                        }
-                        (rgba, wgpu::TextureFormat::Rgba8Unorm)
-                    }
-                    gltf::image::Format::R8G8B8A8 => {
-                        (img.pixels.clone(), wgpu::TextureFormat::Rgba8Unorm)
-                    }
-                    _ => (img.pixels.clone(), wgpu::TextureFormat::Rgba8Unorm),
-                };
-                RawTextureData {
-                    name: format!("{}_occlusion", m.name().unwrap_or("")),
-                    pixels: data,
-                    width: img.width,
-                    height: img.height,
-                    format,
-                }
+                Self::gltf_image_to_raw_texture(
+                    img,
+                    format!("{}_occlusion", m.name().unwrap_or("")),
+                    false,
+                    true,
+                )
             });
 
             let emissive_texture = m.emissive_texture().map(|t| {
                 let img = &images[t.texture().source().index()];
-                let (data, format) = match img.format {
-                    gltf::image::Format::R8G8B8 => {
-                        let mut rgba =
-                            Vec::with_capacity(img.width as usize * img.height as usize * 4);
-                        for chunk in img.pixels.chunks_exact(3) {
-                            rgba.push(chunk[0]);
-                            rgba.push(chunk[1]);
-                            rgba.push(chunk[2]);
-                            rgba.push(255);
-                        }
-                        (rgba, wgpu::TextureFormat::Rgba8UnormSrgb)
-                    }
-                    gltf::image::Format::R8G8B8A8 => {
-                        (img.pixels.clone(), wgpu::TextureFormat::Rgba8UnormSrgb)
-                    }
-                    _ => (img.pixels.clone(), wgpu::TextureFormat::Rgba8UnormSrgb),
-                };
-                RawTextureData {
-                    name: format!("{}_emissive", m.name().unwrap_or("")),
-                    pixels: data,
-                    width: img.width,
-                    height: img.height,
-                    format,
-                }
+                Self::gltf_image_to_raw_texture(
+                    img,
+                    format!("{}_emissive", m.name().unwrap_or("")),
+                    true,
+                    false,
+                )
             });
 
             let alpha_mode = m.alpha_mode();
