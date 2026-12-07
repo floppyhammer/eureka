@@ -2,6 +2,11 @@ use super::EguiMain;
 use crate::render::render_graph::RenderGraph;
 use std::collections::{BTreeMap, HashMap};
 
+const NODE_WIDTH: f32 = 160.0;
+const NODE_HEIGHT: f32 = 50.0;
+const COL_WIDTH: f32 = 270.0;
+const ROW_HEIGHT: f32 = 80.0;
+
 impl EguiMain {
     pub fn auto_layout(&mut self, render_graph: &RenderGraph) {
         let topo = render_graph.topological_sort();
@@ -37,22 +42,86 @@ impl EguiMain {
             }
         }
 
-        let col_width = 240.0;
-        let row_height = 80.0;
+        // Order nodes within each column by the average row of their dependencies
+        // (barycenter heuristic) to reduce edge crossings and align connected nodes.
+        let mut node_row_order: HashMap<String, f32> = HashMap::new();
+        for nodes in columns.values_mut() {
+            if nodes.len() > 1 {
+                nodes.sort_by(|a, b| {
+                    let avg_row = |n: &str| -> f32 {
+                        let Some(dep_nodes) = deps.get(n) else {
+                            return f32::MAX;
+                        };
+                        let (sum, count) = dep_nodes
+                            .iter()
+                            .filter_map(|d| node_row_order.get(d))
+                            .fold((0.0_f32, 0usize), |(s, c), &r| (s + r, c + 1));
+                        if count > 0 {
+                            sum / count as f32
+                        } else {
+                            f32::MAX
+                        }
+                    };
+                    avg_row(a)
+                        .partial_cmp(&avg_row(b))
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                        .then_with(|| a.cmp(b))
+                });
+            }
+            for (row, node) in nodes.iter().enumerate() {
+                node_row_order.insert(node.clone(), row as f32);
+            }
+        }
+
+        let max_rows = columns.values().map(|v| v.len()).max().unwrap_or(1).max(1);
+        let max_span = (max_rows - 1) as f32 * ROW_HEIGHT;
         let start_x = 40.0;
         let start_y = 40.0;
 
         self.node_positions.clear();
         for (&col, nodes) in &columns {
-            let x = start_x + col as f32 * col_width;
+            let x = start_x + col as f32 * COL_WIDTH;
+            let col_span = (nodes.len().saturating_sub(1)) as f32 * ROW_HEIGHT;
+            let col_start_y = start_y + (max_span - col_span) * 0.5;
             for (row, node) in nodes.iter().enumerate() {
-                let y = start_y + row as f32 * row_height;
+                let y = col_start_y + row as f32 * ROW_HEIGHT;
                 self.node_positions.insert(node.clone(), egui::pos2(x, y));
             }
         }
         self.canvas_pan = egui::vec2(20.0, 20.0);
         self.canvas_zoom = 1.0;
         self.auto_layout_done = true;
+    }
+
+    pub fn fit_to_view(&mut self, canvas_size: egui::Vec2) {
+        if self.node_positions.is_empty() || canvas_size.x <= 1.0 || canvas_size.y <= 1.0 {
+            return;
+        }
+
+        let mut min_x = f32::INFINITY;
+        let mut min_y = f32::INFINITY;
+        let mut max_x = f32::NEG_INFINITY;
+        let mut max_y = f32::NEG_INFINITY;
+
+        for pos in self.node_positions.values() {
+            min_x = min_x.min(pos.x);
+            min_y = min_y.min(pos.y);
+            max_x = max_x.max(pos.x + NODE_WIDTH);
+            max_y = max_y.max(pos.y + NODE_HEIGHT);
+        }
+
+        let content_w = (max_x - min_x).max(1.0);
+        let content_h = (max_y - min_y).max(1.0);
+        let padding = 24.0;
+        let avail_w = (canvas_size.x - padding * 2.0).max(1.0);
+        let avail_h = (canvas_size.y - padding * 2.0).max(1.0);
+
+        let zoom = (avail_w / content_w).min(avail_h / content_h).clamp(0.4, 2.5);
+        self.canvas_zoom = zoom;
+        self.canvas_pan = egui::vec2(
+            (canvas_size.x - content_w * zoom) * 0.5 - min_x * zoom,
+            (canvas_size.y - content_h * zoom) * 0.5 - min_y * zoom,
+        );
     }
 
 
@@ -81,9 +150,13 @@ pub(super) fn show_render_graph_window(
                         .collect();
 
                     // Toolbar
+                    let mut fit_requested = false;
                     ui.horizontal(|ui| {
                         if ui.button("Auto Layout").on_hover_text("Rearrange nodes by topological execution depth").clicked() {
                             self.auto_layout(render_graph);
+                        }
+                        if ui.button("Fit to View").on_hover_text("Zoom and center to fit all nodes").clicked() {
+                            fit_requested = true;
                         }
                         if ui.button("Reset View").clicked() {
                             self.canvas_pan = egui::vec2(20.0, 20.0);
@@ -109,6 +182,10 @@ pub(super) fn show_render_graph_window(
                     let (response, painter) = ui.allocate_painter(available_size, egui::Sense::click_and_drag());
                     let canvas_rect = response.rect;
 
+                    if fit_requested {
+                        self.fit_to_view(canvas_rect.size());
+                    }
+
                     // Mouse wheel zoom - smooth & proportional (smooth_scroll_delta is in pixels)
                     if response.hovered() {
                         let scroll = ctx.input(|i| i.smooth_scroll_delta.y);
@@ -129,8 +206,8 @@ pub(super) fn show_render_graph_window(
                         canvas_rect.min + pan + pos.to_vec2() * zoom
                     };
 
-                    let node_w = 160.0 * zoom;
-                    let node_h = 50.0 * zoom;
+                    let node_w = NODE_WIDTH * zoom;
+                    let node_h = NODE_HEIGHT * zoom;
 
                     // Ensure all nodes have positions
                     for name in &node_names {
