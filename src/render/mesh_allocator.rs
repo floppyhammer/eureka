@@ -59,7 +59,11 @@ impl MeshAllocator {
             return;
         }
 
-        let new_size = Self::next_buffer_size(current_size, required_bytes, device.limits().max_buffer_size);
+        let new_size = Self::next_buffer_size(
+            current_size,
+            required_bytes,
+            device.limits().max_buffer_size,
+        );
 
         let new_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Global Vertex Buffer"),
@@ -99,7 +103,11 @@ impl MeshAllocator {
             return;
         }
 
-        let new_size = Self::next_buffer_size(current_size, required_bytes, device.limits().max_buffer_size);
+        let new_size = Self::next_buffer_size(
+            current_size,
+            required_bytes,
+            device.limits().max_buffer_size,
+        );
 
         let new_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Global Index Buffer"),

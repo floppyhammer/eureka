@@ -1,9 +1,10 @@
 use crate::render::camera::CameraUniform;
 use crate::render::render_backend::PreparedFrame;
 use crate::render::render_graph::{standard_resources, FrameContext, Node, SamplerKey};
-use crate::render::vertex::{VertexBuffer, VertexSky};
+use crate::render::sky::VertexSky;
 use crate::render::{create_render_pipeline, Texture};
 use std::any::Any;
+use crate::render::vertex::VertexBuffer;
 
 pub struct SkyboxNode {
     pipeline: Option<wgpu::RenderPipeline>,

@@ -1,4 +1,4 @@
-use crate::render::vertex::VertexSky;
+use crate::render::vertex::VertexBuffer;
 use crate::render::{RenderContext, TextureId};
 
 #[derive(Copy, Clone)]
@@ -97,5 +97,28 @@ pub(crate) fn prepare_sky(
 
     if imported_resources.texture.is_none() || imported_resources.texture.unwrap() != *texture_id {
         imported_resources.texture = Some(*texture_id);
+    }
+}
+
+#[repr(C)]
+#[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
+pub(crate) struct VertexSky {
+    pub(crate) position: [f32; 3],
+}
+
+impl VertexBuffer for VertexSky {
+    fn desc<'a>() -> wgpu::VertexBufferLayout<'a> {
+        wgpu::VertexBufferLayout {
+            array_stride: size_of::<VertexSky>() as wgpu::BufferAddress,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &[
+                // Position.
+                wgpu::VertexAttribute {
+                    offset: 0,
+                    shader_location: 0,
+                    format: wgpu::VertexFormat::Float32x3,
+                },
+            ],
+        }
     }
 }

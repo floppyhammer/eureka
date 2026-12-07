@@ -21,7 +21,7 @@ pub struct Vertex3d {
 impl VertexBuffer for Vertex3d {
     fn desc<'a>() -> wgpu::VertexBufferLayout<'a> {
         wgpu::VertexBufferLayout {
-            array_stride: std::mem::size_of::<Vertex3d>() as wgpu::BufferAddress,
+            array_stride: size_of::<Vertex3d>() as wgpu::BufferAddress,
             step_mode: wgpu::VertexStepMode::Vertex,
             attributes: &[
                 // Position.
@@ -116,29 +116,6 @@ impl VertexBuffer for Vertex2d {
                     offset: 40,
                     shader_location: 4,
                     format: wgpu::VertexFormat::Uint32,
-                },
-            ],
-        }
-    }
-}
-
-#[repr(C)]
-#[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
-pub(crate) struct VertexSky {
-    pub(crate) position: [f32; 3],
-}
-
-impl VertexBuffer for VertexSky {
-    fn desc<'a>() -> wgpu::VertexBufferLayout<'a> {
-        wgpu::VertexBufferLayout {
-            array_stride: std::mem::size_of::<VertexSky>() as wgpu::BufferAddress,
-            step_mode: wgpu::VertexStepMode::Vertex,
-            attributes: &[
-                // Position.
-                wgpu::VertexAttribute {
-                    offset: 0,
-                    shader_location: 0,
-                    format: wgpu::VertexFormat::Float32x3,
                 },
             ],
         }
