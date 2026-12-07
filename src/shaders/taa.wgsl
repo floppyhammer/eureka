@@ -85,9 +85,8 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let tex_size = vec2<f32>(textureDimensions(current_color));
     let inv_tex_size = 1.0 / tex_size;
 
-    // 核心修正：补偿当前帧的亚像素抖动
-    let unjittered_uv = in.uv - camera.jitter.xy * 0.5;
-    let color_rgb = textureSample(current_color, linear_sampler, unjittered_uv).rgb;
+    // 直接在像素中心采样当前帧，避免每帧双线性重采样带来的亚像素模糊
+    let color_rgb = textureSample(current_color, linear_sampler, in.uv).rgb;
 
     if (camera.taa_enabled == 0u) {
         return vec4<f32>(color_rgb, 1.0);
@@ -96,22 +95,15 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     // --- Reprojection using Velocity Texture ---
     let velocity = textureSample(velocity_tex, linear_sampler, in.uv).xy;
     let prev_uv = in.uv - velocity;
+    let pixel_speed = length(velocity * tex_size);
 
-    // --- Neighborhood Clamping in YCbCr Space + 4-neighbor high-pass for mild sharpening ---
+    // --- Neighborhood Clamping in YCbCr Space ---
     var m1 = vec3<f32>(0.0);
     var m2 = vec3<f32>(0.0);
-    var min_rgb = color_rgb;
-    var max_rgb = color_rgb;
-    var cross_sum = vec3<f32>(0.0);
 
     for (var x = -1; x <= 1; x++) {
         for (var y = -1; y <= 1; y++) {
-            let neighbor_rgb = textureSample(current_color, linear_sampler, unjittered_uv + vec2<f32>(f32(x), f32(y)) * inv_tex_size).rgb;
-            min_rgb = min(min_rgb, neighbor_rgb);
-            max_rgb = max(max_rgb, neighbor_rgb);
-            if (abs(x) + abs(y) == 1) {
-                cross_sum += neighbor_rgb;
-            }
+            let neighbor_rgb = textureSample(current_color, linear_sampler, in.uv + vec2<f32>(f32(x), f32(y)) * inv_tex_size).rgb;
             let neighbor_ycbcr = RGBToYCbCr(neighbor_rgb);
             m1 += neighbor_ycbcr;
             m2 += neighbor_ycbcr * neighbor_ycbcr;
@@ -121,7 +113,9 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let mean = m1 / 9.0;
     let std_dev = sqrt(max(vec3<f32>(0.0), (m2 / 9.0) - (mean * mean)));
 
-    let gamma = 2.0;
+    // 随像素速度适度收紧 Variance Clamping，兼顾抗锯齿稳定性与运动清晰度
+    let motion_factor = saturate(pixel_speed / 12.0);
+    let gamma = mix(1.5, 1.0, motion_factor);
     let min_ycbcr = mean - gamma * std_dev;
     let max_ycbcr = mean + gamma * std_dev;
 
@@ -133,7 +127,8 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     history_ycbcr = clamp(history_ycbcr, min_ycbcr, max_ycbcr);
 
     // --- Final Blend ---
-    var alpha = 0.1;
+    // 静止时保留较高历史权重(0.06)充分消除锯齿，运动时适度提高当前帧权重(最高0.25)抑制重采样模糊
+    var alpha = mix(0.06, 0.25, motion_factor);
 
     // Discard history if out of bounds
     if (prev_uv.x < 0.0 || prev_uv.x > 1.0 || prev_uv.y < 0.0 || prev_uv.y > 1.0) {
@@ -144,11 +139,5 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let final_ycbcr = mix(history_ycbcr, current_ycbcr, alpha);
     let final_rgb = YCbCrToRGB(final_ycbcr);
 
-    // 轻度锐化：基于当前帧四邻域高通细节进行局部受限锐化，防止过冲与历史反馈放大
-    let cross_avg = cross_sum * 0.25;
-    let high_pass = color_rgb - cross_avg;
-    let sharpen_amount = 0.25;
-    let sharpened_rgb = clamp(final_rgb + high_pass * sharpen_amount, min_rgb, max_rgb);
-
-    return vec4<f32>(max(sharpened_rgb, vec3<f32>(0.0)), 1.0);
+    return vec4<f32>(max(final_rgb, vec3<f32>(0.0)), 1.0);
 }
