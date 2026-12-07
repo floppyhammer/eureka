@@ -27,19 +27,17 @@ impl World {
         // 1. 资产加载系统
         crate::scene::systems::update_assets(&mut self.ecs, singletons, render_world);
 
-        // 2. 摄像机同步系统
+        // 2. 摄像机同步与控制器更新系统
         crate::scene::systems::update_cameras(&mut self.ecs, singletons);
+        crate::scene::systems::update_camera_controllers(&mut self.ecs, dt);
 
         // 3. 动画系统
         crate::scene::systems::update_animations(&mut self.ecs, dt);
 
-        // 4. 示例中的自定义逻辑系统
-        crate::scene::systems::update_example_logic(&mut self.ecs, dt);
-
-        // 5. 变换传播系统
+        // 4. 变换传播系统
         crate::scene::systems::propagate_transforms(&mut self.ecs);
 
-        // 6. Label 系统
+        // 5. Label 系统
         crate::scene::systems::update_labels(&mut self.ecs, singletons);
     }
 

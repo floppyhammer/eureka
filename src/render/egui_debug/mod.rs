@@ -33,6 +33,8 @@ pub struct EguiMain {
     pub canvas_zoom: f32,
     pub auto_layout_done: bool,
     pub has_3d: bool,
+    // Cached render graph topology for the Render Graph Topology panel
+    cached_graph: Option<(RenderGraph, RenderGraphConfig, bool)>,
     // Scene tree state
     pub expanded_nodes: std::collections::HashSet<u32>,
     pub selected_entity: Option<hecs::Entity>,
@@ -78,6 +80,7 @@ impl EguiMain {
             canvas_zoom: 1.0,
             auto_layout_done: false,
             has_3d: true,
+            cached_graph: None,
             expanded_nodes: std::collections::HashSet::new(),
             selected_entity: None,
         }
@@ -101,11 +104,35 @@ impl EguiMain {
         self.profiler.record(time);
         let raw_input = self.egui_state.take_egui_input(window);
         let mut config_changed = false;
-        let temp_graph = RenderGraph::build_from_config_and_camera(config.clone(), self.has_3d);
+        let cached_graph = if self.show_node_graph {
+            let needs_rebuild = match &self.cached_graph {
+                Some((_, cached_cfg, cached_3d)) => {
+                    cached_cfg != config || *cached_3d != self.has_3d
+                }
+                None => true,
+            };
+            if needs_rebuild {
+                let graph = RenderGraph::build_from_config_and_camera(config.clone(), self.has_3d);
+                self.auto_layout_done = false;
+                Some((graph, config.clone(), self.has_3d))
+            } else {
+                self.cached_graph.take()
+            }
+        } else {
+            self.cached_graph.take()
+        };
         let ctx = self.egui_ctx.clone();
 
         self.egui_ctx.begin_pass(raw_input);
-        self.ui(&ctx, config, &temp_graph, &mut config_changed, ecs, time);
+        self.ui(
+            &ctx,
+            config,
+            cached_graph.as_ref().map(|(g, _, _)| g),
+            &mut config_changed,
+            ecs,
+            time,
+        );
+        self.cached_graph = cached_graph;
         let mut full_output = self.egui_ctx.end_pass();
 
         self.egui_state
@@ -150,7 +177,7 @@ impl EguiMain {
         &mut self,
         ctx: &egui::Context,
         config: &mut RenderGraphConfig,
-        render_graph: &RenderGraph,
+        render_graph: Option<&RenderGraph>,
         config_changed: &mut bool,
         ecs: &mut EcsWorld,
         time: &Time,
@@ -164,7 +191,9 @@ impl EguiMain {
         });
 
         self.show_config_inspector_window(ctx, config, config_changed);
-        self.show_render_graph_window(ctx, render_graph);
+        if let Some(graph) = render_graph {
+            self.show_render_graph_window(ctx, graph);
+        }
         self.show_scene_tree_window(ctx, ecs);
         self.show_entity_inspector_window(ctx, ecs);
         self.show_profiler_window(ctx, time);
