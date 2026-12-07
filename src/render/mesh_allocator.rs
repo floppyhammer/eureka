@@ -39,6 +39,15 @@ impl MeshAllocator {
         }
     }
 
+    fn next_buffer_size(current_size: u64, required_bytes: u64, max_buffer_size: u64) -> u64 {
+        let aligned = ((current_size * 2).max(required_bytes) + 65535) & !65535;
+        if required_bytes <= max_buffer_size {
+            aligned.min(max_buffer_size)
+        } else {
+            aligned
+        }
+    }
+
     fn ensure_vertex_capacity(
         &mut self,
         device: &wgpu::Device,
@@ -50,7 +59,7 @@ impl MeshAllocator {
             return;
         }
 
-        let new_size = ((current_size * 2).max(required_bytes) + 65535) & !65535;
+        let new_size = Self::next_buffer_size(current_size, required_bytes, device.limits().max_buffer_size);
 
         let new_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Global Vertex Buffer"),
@@ -90,7 +99,7 @@ impl MeshAllocator {
             return;
         }
 
-        let new_size = ((current_size * 2).max(required_bytes) + 65535) & !65535;
+        let new_size = Self::next_buffer_size(current_size, required_bytes, device.limits().max_buffer_size);
 
         let new_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Global Index Buffer"),

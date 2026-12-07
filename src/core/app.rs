@@ -140,6 +140,7 @@ impl App {
                 // 移除了 STORAGE_RESOURCE_BINDING_ARRAY，因为目前没用到
                 required_limits: wgpu::Limits {
                     max_binding_array_elements_per_shader_stage: 1024,
+                    max_buffer_size: adapter.limits().max_buffer_size,
                     ..Default::default()
                 },
                 memory_hints: Default::default(),
