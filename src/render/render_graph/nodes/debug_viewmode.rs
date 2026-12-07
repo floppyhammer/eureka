@@ -152,7 +152,7 @@ impl Node for DebugViewmodeNode {
             ));
 
             context
-                .backend
+                .shared
                 .add_bind_group_layout("debug_viewmode_bind_group_layout", bind_group_layout);
         }
 
@@ -172,7 +172,7 @@ impl Node for DebugViewmodeNode {
         });
 
         let bind_group_layout = context
-            .backend
+            .shared
             .get_bind_group_layout("debug_viewmode_bind_group_layout")
             .unwrap()
             .clone();

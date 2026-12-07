@@ -133,7 +133,7 @@ impl Node for ToneMappingNode {
             ));
 
             context
-                .backend
+                .shared
                 .add_bind_group_layout("tonemapping_bind_group_layout", bind_group_layout);
         }
 
@@ -143,10 +143,10 @@ impl Node for ToneMappingNode {
                 let tex = context.texture(bloom_id);
                 (tex.view.clone(), tex.id)
             } else {
-                (context.backend.dummy_2d_view.clone(), 0)
+                (context.shared.dummy_2d_view.clone(), 0)
             }
         } else {
-            (context.backend.dummy_2d_view.clone(), 0)
+            (context.shared.dummy_2d_view.clone(), 0)
         };
 
         let sampler = context.get_sampler(SamplerKey {
@@ -156,7 +156,7 @@ impl Node for ToneMappingNode {
         });
 
         let bind_group_layout = context
-            .backend
+            .shared
             .get_bind_group_layout("tonemapping_bind_group_layout")
             .unwrap()
             .clone();

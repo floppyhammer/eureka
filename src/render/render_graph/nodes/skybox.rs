@@ -97,7 +97,7 @@ impl Node for SkyboxNode {
             };
 
             let camera_bind_group_layout = context
-                .backend
+                .shared
                 .get_bind_group_layout("camera_bind_group_layout")
                 .unwrap()
                 .clone();
@@ -135,7 +135,7 @@ impl Node for SkyboxNode {
 
             self.pipeline = Some(pipeline);
             context
-                .backend
+                .shared
                 .add_bind_group_layout("skybox_bind_group_layout", sky_texture_bind_group_layout);
         }
 
@@ -154,20 +154,20 @@ impl Node for SkyboxNode {
 
         // 1. 克隆所有需要的静态资源句柄，以断开对 context 的借用
         let sky_texture_bind_group_layout = context
-            .backend
+            .shared
             .get_bind_group_layout("skybox_bind_group_layout")
             .unwrap()
             .clone();
 
         let camera_bind_group_layout = context
-            .backend
+            .shared
             .get_bind_group_layout("camera_bind_group_layout")
             .unwrap()
             .clone();
 
-        let imported_resources = context.backend.sky_imported_resources.clone();
+        let imported_resources = context.shared.sky_imported_resources.clone();
         let sky_texture = context
-            .backend
+            .shared
             .imported_texture_cache
             .read()
             .unwrap()

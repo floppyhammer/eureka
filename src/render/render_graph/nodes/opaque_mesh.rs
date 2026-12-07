@@ -85,17 +85,17 @@ impl Node for MeshNode {
 
         if self.pipeline.is_none() {
             let camera_layout = context
-                .backend
+                .shared
                 .get_bind_group_layout("camera_bind_group_layout")
                 .unwrap()
                 .clone();
             let light_layout = super::shared_mesh::get_or_create_light_layout(context);
             let bindless_layout = context
-                .backend
+                .shared
                 .get_bind_group_layout("bindless_bind_group_layout")
                 .unwrap();
             let skin_layout = context
-                .backend
+                .shared
                 .get_bind_group_layout("skin_bind_group_layout")
                 .unwrap();
 
@@ -197,7 +197,7 @@ impl Node for MeshNode {
                 multiview_mask: None,
             });
 
-        let allocator = context.backend.imported_mesh_allocator.read().unwrap();
+        let allocator = context.shared.imported_mesh_allocator.read().unwrap();
 
         for (camera_idx, cam_type) in extracted.cameras.types.iter().enumerate() {
             if *cam_type == CameraType::D3 {

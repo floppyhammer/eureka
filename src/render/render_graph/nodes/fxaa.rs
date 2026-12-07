@@ -93,7 +93,7 @@ impl Node for FxaaNode {
             ));
 
             context
-                .backend
+                .shared
                 .add_bind_group_layout("fxaa_bind_group_layout", bind_group_layout);
         }
 
@@ -118,7 +118,7 @@ impl Node for FxaaNode {
         context.write_buffer(&settings_buffer.buffer, &[settings_data]);
 
         let bind_group_layout = context
-            .backend
+            .shared
             .get_bind_group_layout("fxaa_bind_group_layout")
             .unwrap()
             .clone();

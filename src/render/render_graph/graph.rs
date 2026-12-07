@@ -1,4 +1,4 @@
-use crate::render::render_backend::{PreparedFrame, RenderBackend};
+use crate::render::render_backend::{PreparedFrame, RenderSharedResources};
 use crate::render::render_graph::frame_context::FrameContext;
 use crate::render::render_graph::resource_pool::ResourcePool;
 use crate::render::render_graph::{
@@ -116,7 +116,7 @@ impl RenderGraph {
     pub fn run(
         &mut self,
         render_context: &RenderContext,
-        backend: &mut RenderBackend,
+        shared: &mut RenderSharedResources,
         prepared: &PreparedFrame,
         final_output_view: &wgpu::TextureView,
     ) -> wgpu::CommandBuffer {
@@ -268,7 +268,7 @@ impl RenderGraph {
         {
             let mut context = FrameContext {
                 render_context,
-                backend,
+                shared,
                 pool: &mut self.pool,
                 prepared,
                 extracted: &prepared.extracted,

@@ -92,7 +92,7 @@ impl RenderWorld {
                         backend.set_render_config(config);
                     }
                     RenderCommand::Pick(x, y) => {
-                        backend.pick_request = Some((x, y));
+                        backend.shared.pick_request = Some((x, y));
                     }
                 }
             }

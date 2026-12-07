@@ -34,7 +34,7 @@ impl Node for PrepareViewNode {
 
     fn run(&mut self, context: &mut FrameContext) {
         if context
-            .backend
+            .shared
             .get_bind_group_layout("camera_bind_group_layout")
             .is_none()
         {
@@ -55,7 +55,7 @@ impl Node for PrepareViewNode {
             );
 
             context
-                .backend
+                .shared
                 .add_bind_group_layout("camera_bind_group_layout", camera_bind_group_layout);
         }
 
@@ -85,7 +85,7 @@ impl Node for PrepareViewNode {
             .write_buffer(&camera_buffer.buffer, 0, &aligned_up_data);
 
         let camera_bind_group_layout = context
-            .backend
+            .shared
             .get_bind_group_layout("camera_bind_group_layout")
             .unwrap()
             .clone();

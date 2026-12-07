@@ -166,7 +166,7 @@ impl Node for ShadowNode {
         // but prepare_view node is not guaranteed to run before this node.
         // So we make a dedicated layout for the shadow camera.
         if context
-            .backend
+            .shared
             .get_bind_group_layout("shadow_camera_bind_group_layout")
             .is_none()
         {
@@ -185,21 +185,21 @@ impl Node for ShadowNode {
                     label: Some("Shadow Camera Bind Group Layout"),
                 });
 
-            context.backend.add_bind_group_layout(
+            context.shared.add_bind_group_layout(
                 "shadow_camera_bind_group_layout",
                 shadow_camera_bind_group_layout,
             );
         }
 
         let shadow_camera_bind_group_layout = context
-            .backend
+            .shared
             .get_bind_group_layout("shadow_camera_bind_group_layout")
             .unwrap()
             .clone();
 
         if self.pipeline.is_none() {
             let skin_layout = context
-                .backend
+                .shared
                 .get_bind_group_layout("skin_bind_group_layout")
                 .unwrap()
                 .clone();
@@ -537,7 +537,7 @@ impl Node for ShadowNode {
             context.buffer(&standard_resources::shadow_cull_visible_instance_buffer());
         let shadow_cull_indirect_buffer =
             context.buffer(&standard_resources::shadow_cull_indirect_buffer());
-        let hiz_view = context.backend.dummy_2d_view.clone();
+        let hiz_view = context.shared.dummy_2d_view.clone();
         let hiz_sampler = context.get_sampler(SamplerKey::nearest_clamp());
 
         let create_shadow_cull_bg =
@@ -624,8 +624,8 @@ impl Node for ShadowNode {
         let draw_count = context.prepared.draw_counts.first().copied().unwrap_or(0);
         let has_directional_light = context.extracted.lights.directional_light.is_some();
 
-        let backend = &*context.backend;
-        let mesh_allocator = backend.imported_mesh_allocator.read().unwrap();
+        let shared = &*context.shared;
+        let mesh_allocator = shared.imported_mesh_allocator.read().unwrap();
         let shadow_pipeline = self.pipeline.as_ref().unwrap();
         let cull_pipeline = self.cull_pipeline.as_ref().unwrap();
 

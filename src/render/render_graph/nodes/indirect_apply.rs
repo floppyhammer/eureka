@@ -91,7 +91,7 @@ impl Node for IndirectApplyNode {
             ));
 
             context
-                .backend
+                .shared
                 .add_bind_group_layout("indirect_apply_bind_group_layout", bind_group_layout);
         }
 
@@ -101,13 +101,13 @@ impl Node for IndirectApplyNode {
         let ssr_texture_view = if context.has_resource(&standard_resources::ssr_output()) {
             context.texture(&standard_resources::ssr_output()).view
         } else {
-            context.backend.dummy_2d_view.clone()
+            context.shared.dummy_2d_view.clone()
         };
 
         let ssgi_texture_view = if context.has_resource(&standard_resources::ssgi_output()) {
             context.texture(&standard_resources::ssgi_output()).view
         } else {
-            context.backend.dummy_2d_view.clone()
+            context.shared.dummy_2d_view.clone()
         };
 
         let sampler = context.get_sampler(SamplerKey {
@@ -117,7 +117,7 @@ impl Node for IndirectApplyNode {
         });
 
         let bind_group_layout = context
-            .backend
+            .shared
             .get_bind_group_layout("indirect_apply_bind_group_layout")
             .unwrap()
             .clone();

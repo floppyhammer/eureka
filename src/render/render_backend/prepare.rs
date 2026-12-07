@@ -15,7 +15,7 @@ impl RenderBackend {
         render_server: &RenderContext,
         extracted: &mut Extracted,
     ) -> PreparedFrame {
-        self.setup_layouts(render_server);
+        self.shared.setup_layouts(render_server);
 
         // 3. Prepare Bindless Materials (Includes all 2D textures)
         let (texture_index_map, material_index_map, material_uniforms, bindless_texture_ids) =
@@ -26,7 +26,7 @@ impl RenderBackend {
         let mut transparent_meshes = Vec::new();
 
         {
-            let material_cache = self.imported_material_cache.read().unwrap();
+            let material_cache = self.shared.imported_material_cache.read().unwrap();
             for mesh in &extracted.meshes {
                 let is_transparent = if let Some(material_id) = mesh.material_id {
                     material_cache
@@ -44,7 +44,7 @@ impl RenderBackend {
             }
         }
 
-        let mesh_cache = self.imported_mesh_cache.read().unwrap();
+        let mesh_cache = self.shared.imported_mesh_cache.read().unwrap();
 
         // 1. Prepare Opaque Instances (GPU Culling Path)
         let (
@@ -154,7 +154,7 @@ impl RenderBackend {
         // 准备天空盒的永驻资源
         if let Some(sky) = &extracted.sky {
             prepare_sky(
-                &mut self.sky_imported_resources,
+                &mut self.shared.sky_imported_resources,
                 render_server,
                 &sky.texture,
             );
@@ -186,8 +186,8 @@ impl RenderBackend {
         Vec<MaterialUniform>,
         Vec<TextureId>,
     ) {
-        let imported_texture_cache = self.imported_texture_cache.read().unwrap();
-        let imported_material_cache = self.imported_material_cache.read().unwrap();
+        let imported_texture_cache = self.shared.imported_texture_cache.read().unwrap();
+        let imported_material_cache = self.shared.imported_material_cache.read().unwrap();
 
         // 关键：我们不再每一帧都重建 Map。
         // 我们只在必要时清空并重建，或者采用增量方式。

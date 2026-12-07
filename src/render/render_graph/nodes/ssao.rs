@@ -227,7 +227,7 @@ impl Node for SsaoNode {
         }
 
         let camera_bind_group_layout = context
-            .backend
+            .shared
             .get_bind_group_layout("camera_bind_group_layout")
             .unwrap()
             .clone();
@@ -374,10 +374,10 @@ impl Node for SsaoNode {
 
             // 永久缓存
             context
-                .backend
+                .shared
                 .add_bind_group_layout("ssao_bind_group_layout", ssao_bind_group_layout);
             context
-                .backend
+                .shared
                 .add_bind_group_layout("blur_bind_group_layout", blur_bind_group_layout);
         }
 
@@ -458,12 +458,12 @@ impl Node for SsaoNode {
 
         let (ssao_bind_group, blur_bind_group) = {
             let ssao_bind_group_layout = context
-                .backend
+                .shared
                 .get_bind_group_layout("ssao_bind_group_layout")
                 .unwrap()
                 .clone();
             let blur_bind_group_layout = context
-                .backend
+                .shared
                 .get_bind_group_layout("blur_bind_group_layout")
                 .unwrap()
                 .clone();
@@ -535,7 +535,7 @@ impl Node for SsaoNode {
         };
 
         let camera_bind_group_layout = context
-            .backend
+            .shared
             .get_bind_group_layout("camera_bind_group_layout")
             .unwrap()
             .clone();

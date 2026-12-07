@@ -140,7 +140,7 @@ impl Node for IBLNode {
                 compilation_options: Default::default(),
             }));
 
-            context.backend.add_bind_group_layout("irradiance_layout", irradiance_layout);
+            context.shared.add_bind_group_layout("irradiance_layout", irradiance_layout);
         }
 
         if self.brdf_lut_pipeline.is_none() {
@@ -178,7 +178,7 @@ impl Node for IBLNode {
                 compilation_options: Default::default(),
             }));
 
-            context.backend.add_bind_group_layout("brdf_lut_layout", brdf_layout);
+            context.shared.add_bind_group_layout("brdf_lut_layout", brdf_layout);
         }
 
         if self.prefilter_pipeline.is_none() {
@@ -242,13 +242,13 @@ impl Node for IBLNode {
                 compilation_options: Default::default(),
             }));
 
-            context.backend.add_bind_group_layout("prefilter_layout", prefilter_layout);
+            context.shared.add_bind_group_layout("prefilter_layout", prefilter_layout);
         }
 
         // 2. Run BRDF LUT (once)
         if !self.brdf_lut_done {
             let brdf_lut = context.texture(&standard_resources::brdf_lut());
-            let brdf_layout = context.backend.get_bind_group_layout("brdf_lut_layout").unwrap();
+            let brdf_layout = context.shared.get_bind_group_layout("brdf_lut_layout").unwrap();
             let brdf_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("BRDF LUT Bind Group"),
                 layout: &brdf_layout,
@@ -271,7 +271,7 @@ impl Node for IBLNode {
         }
 
         // 3. Run Irradiance Map (when skybox changes)
-        if let Some(skybox_id) = context.backend.sky_imported_resources.texture {
+        if let Some(skybox_id) = context.shared.sky_imported_resources.texture {
             if self.last_skybox_id != Some(skybox_id) {
                 let irradiance_map = context.texture(&standard_resources::irradiance_map());
                 let sampler = context.get_sampler(SamplerKey {
@@ -286,10 +286,10 @@ impl Node for IBLNode {
                     ..Default::default()
                 });
 
-                let sky_cache = context.backend.imported_texture_cache.read().unwrap();
+                let sky_cache = context.shared.imported_texture_cache.read().unwrap();
                 let sky_texture = sky_cache.get(skybox_id).unwrap();
 
-                let irradiance_layout = context.backend.get_bind_group_layout("irradiance_layout").unwrap();
+                let irradiance_layout = context.shared.get_bind_group_layout("irradiance_layout").unwrap();
 
                 // We need a special view for irradiance map as it is a D2Array for storage binding
                 let irradiance_storage_view = irradiance_map.handle.texture.create_view(&wgpu::TextureViewDescriptor {
@@ -333,7 +333,7 @@ impl Node for IBLNode {
 
                 // 4. Run Specular Prefilter Map (for each mip level)
                 let prefiltered_map = context.texture(&standard_resources::prefiltered_map());
-                let prefilter_layout = context.backend.get_bind_group_layout("prefilter_layout").unwrap();
+                let prefilter_layout = context.shared.get_bind_group_layout("prefilter_layout").unwrap();
                 let env_resolution = sky_texture.size.0.max(1) as f32;
 
                 for mip in 0..PREFILTER_MIP_LEVELS {

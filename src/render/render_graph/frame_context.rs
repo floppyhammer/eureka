@@ -1,16 +1,16 @@
-use crate::render::render_backend::PreparedFrame;
+use crate::render::render_backend::{PreparedFrame, RenderSharedResources};
 use crate::render::render_graph::{
     resource, BufferId, BufferKey, PooledBuffer, ResolvedTransientTexture, ResourceId, ResourceKey,
     TextureId, TextureKey, VirtualResource,
 };
-use crate::render::render_world::{Extracted, RenderBackend};
+use crate::render::render_world::Extracted;
 use crate::render::RenderContext;
 use std::collections::HashMap;
 
 /// 单帧的渲染上下文，存储的全是瞬态资源
 pub struct FrameContext<'a> {
     pub render_context: &'a RenderContext,
-    pub backend: &'a mut RenderBackend,
+    pub shared: &'a mut RenderSharedResources,
     pub pool: &'a mut crate::render::render_graph::resource_pool::ResourcePool,
     pub prepared: &'a PreparedFrame,
     pub extracted: &'a Extracted,

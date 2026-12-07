@@ -150,7 +150,7 @@ pub fn common_mesh_resources(resources: NodeResources, prepared: &PreparedFrame)
 pub fn get_or_create_light_layout(context: &mut FrameContext) -> wgpu::BindGroupLayout {
     let device = &context.render_context.device;
     if let Some(layout) = context
-        .backend
+        .shared
         .get_bind_group_layout("light_bind_group_layout")
     {
         return layout.clone();
@@ -315,7 +315,7 @@ pub fn get_or_create_light_layout(context: &mut FrameContext) -> wgpu::BindGroup
     });
 
     context
-        .backend
+        .shared
         .add_bind_group_layout("light_bind_group_layout", layout.clone());
     layout
 }
@@ -323,7 +323,7 @@ pub fn get_or_create_light_layout(context: &mut FrameContext) -> wgpu::BindGroup
 pub fn get_skin_bind_group(context: &mut FrameContext) -> wgpu::BindGroup {
     let skin_buffer = context.buffer(&standard_resources::skin_matrices_buffer());
     let skin_layout = context
-        .backend
+        .shared
         .get_bind_group_layout("skin_bind_group_layout")
         .unwrap()
         .clone();
@@ -347,7 +347,7 @@ pub fn get_mesh_bind_groups(
     // 1. Camera
     let camera_buffer = context.buffer(&standard_resources::camera_buffer());
     let camera_layout = context
-        .backend
+        .shared
         .get_bind_group_layout("camera_bind_group_layout")
         .unwrap()
         .clone();
@@ -374,7 +374,7 @@ pub fn get_mesh_bind_groups(
         let tex = context.texture(&standard_resources::ssao_blur());
         (tex.view.clone(), tex.view_id)
     } else {
-        (context.backend.dummy_2d_view.clone(), 0)
+        (context.shared.dummy_2d_view.clone(), 0)
     };
     let dir_shadow = context.texture(&standard_resources::directional_shadow_map());
     let point_shadow = context.texture(&standard_resources::point_shadow_map());
@@ -417,14 +417,14 @@ pub fn get_mesh_bind_groups(
             ..Default::default()
         })
     } else {
-        (context.backend.dummy_3d_view.clone(), 0)
+        (context.shared.dummy_3d_view.clone(), 0)
     };
-    let (sky_view, sky_view_id) = if let Some(id) = context.backend.sky_imported_resources.texture {
-        let cache = context.backend.imported_texture_cache.read().unwrap();
+    let (sky_view, sky_view_id) = if let Some(id) = context.shared.sky_imported_resources.texture {
+        let cache = context.shared.imported_texture_cache.read().unwrap();
         let t = cache.get(id).unwrap();
         (t.view.clone(), t.view_id)
     } else {
-        (context.backend.dummy_cube_view.clone(), 0)
+        (context.shared.dummy_cube_view.clone(), 0)
     };
 
     let shadow_sampler = context.get_sampler(SamplerKey {

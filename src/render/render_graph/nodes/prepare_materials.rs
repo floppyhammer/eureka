@@ -39,7 +39,7 @@ impl Node for PrepareMaterialsNode {
         );
 
         let bindless_bind_group_layout = context
-            .backend
+            .shared
             .get_bind_group_layout("bindless_bind_group_layout")
             .unwrap()
             .clone();
@@ -54,17 +54,17 @@ impl Node for PrepareMaterialsNode {
 
         // 占位纹理
         let placeholder_view = if !context.prepared.bindless_texture_ids.is_empty() {
-            let texture_cache = context.backend.imported_texture_cache.read().unwrap();
+            let texture_cache = context.shared.imported_texture_cache.read().unwrap();
 
             let texture_id = context.prepared.bindless_texture_ids[0];
             texture_cache.get(texture_id).unwrap().view.clone()
         } else {
-            context.backend.dummy_2d_view.clone()
+            context.shared.dummy_2d_view.clone()
         };
 
         let mut final_bindless_views = vec![placeholder_view; 1024];
         for (i, texture_id) in context.prepared.bindless_texture_ids.iter().enumerate() {
-            let texture_cache = context.backend.imported_texture_cache.read().unwrap();
+            let texture_cache = context.shared.imported_texture_cache.read().unwrap();
             final_bindless_views[i] = texture_cache.get(*texture_id).unwrap().view.clone();
         }
 

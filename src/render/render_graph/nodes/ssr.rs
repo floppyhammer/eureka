@@ -189,7 +189,7 @@ impl Node for SsrNode {
             ));
 
             context
-                .backend
+                .shared
                 .add_bind_group_layout("ssr_bind_group_layout", bind_group_layout);
         }
 
@@ -234,7 +234,7 @@ impl Node for SsrNode {
         });
 
         let bind_group_layout = context
-            .backend
+            .shared
             .get_bind_group_layout("ssr_bind_group_layout")
             .unwrap()
             .clone();

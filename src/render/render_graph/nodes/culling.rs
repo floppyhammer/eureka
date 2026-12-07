@@ -24,7 +24,7 @@ pub(crate) fn get_or_create_cull_bind_group_layout(
     context: &mut FrameContext,
 ) -> wgpu::BindGroupLayout {
     if let Some(layout) = context
-        .backend
+        .shared
         .get_bind_group_layout("cull_bind_group_layout")
     {
         return layout.clone();
@@ -116,7 +116,7 @@ pub(crate) fn get_or_create_cull_bind_group_layout(
         });
 
     context
-        .backend
+        .shared
         .add_bind_group_layout("cull_bind_group_layout", layout.clone());
     layout
 }
@@ -276,7 +276,7 @@ impl Node for CullingNode {
                 context.render_context.surface_config.width,
                 context.render_context.surface_config.height,
                 0u64,
-                context.backend.dummy_2d_view.clone(),
+                context.shared.dummy_2d_view.clone(),
             )
         };
 

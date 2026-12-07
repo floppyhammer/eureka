@@ -72,9 +72,9 @@ impl Node for TransparentMeshNode {
 
         if self.pipeline.is_none() {
             let light_layout = super::shared_mesh::get_or_create_light_layout(context);
-            let camera_layout = context.backend.get_bind_group_layout("camera_bind_group_layout").unwrap();
-            let bindless_layout = context.backend.get_bind_group_layout("bindless_bind_group_layout").unwrap();
-            let skin_layout = context.backend.get_bind_group_layout("skin_bind_group_layout").unwrap();
+            let camera_layout = context.shared.get_bind_group_layout("camera_bind_group_layout").unwrap();
+            let bindless_layout = context.shared.get_bind_group_layout("bindless_bind_group_layout").unwrap();
+            let skin_layout = context.shared.get_bind_group_layout("skin_bind_group_layout").unwrap();
 
             let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("Transparent Mesh Layout"),
@@ -116,8 +116,8 @@ impl Node for TransparentMeshNode {
             multiview_mask: None,
         });
 
-        let mesh_cache = context.backend.imported_mesh_cache.read().unwrap();
-        let allocator = context.backend.imported_mesh_allocator.read().unwrap();
+        let mesh_cache = context.shared.imported_mesh_cache.read().unwrap();
+        let allocator = context.shared.imported_mesh_allocator.read().unwrap();
 
         for (camera_idx, cam_type) in extracted.cameras.types.iter().enumerate() {
             if *cam_type == CameraType::D3 {

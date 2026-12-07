@@ -155,10 +155,10 @@ impl Node for PrePassNode {
         let device = &context.render_context.device;
 
         if self.pipeline.is_none() {
-            let camera_layout = context.backend.get_bind_group_layout("camera_bind_group_layout").unwrap().clone();
-            let bindless_layout = context.backend.get_bind_group_layout("bindless_bind_group_layout").unwrap().clone();
-            let skin_layout = context.backend.get_bind_group_layout("skin_bind_group_layout").unwrap().clone();
-            let prev_models_layout = context.backend.get_bind_group_layout("prev_models_bind_group_layout").unwrap().clone();
+            let camera_layout = context.shared.get_bind_group_layout("camera_bind_group_layout").unwrap().clone();
+            let bindless_layout = context.shared.get_bind_group_layout("bindless_bind_group_layout").unwrap().clone();
+            let skin_layout = context.shared.get_bind_group_layout("skin_bind_group_layout").unwrap().clone();
+            let prev_models_layout = context.shared.get_bind_group_layout("prev_models_bind_group_layout").unwrap().clone();
 
             let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("PrePass Pipeline Layout"),
@@ -237,7 +237,7 @@ impl Node for PrePassNode {
         let entity_id_tex = context.texture(&standard_resources::prepass_entity_id());
 
         let camera_buffer = context.buffer(&standard_resources::camera_buffer());
-        let camera_layout = context.backend.get_bind_group_layout("camera_bind_group_layout").unwrap().clone();
+        let camera_layout = context.shared.get_bind_group_layout("camera_bind_group_layout").unwrap().clone();
         let camera_bg = context.create_bind_group("camera_bind_group_layout", vec![camera_buffer.id], |ctx| {
             ctx.device.create_bind_group(&wgpu::BindGroupDescriptor {
                 layout: &camera_layout,
@@ -253,7 +253,7 @@ impl Node for PrePassNode {
         let bindless_bg = context.get_bind_group("bindless_bind_group_layout", vec![materials_storage_buffer.id]).clone();
         let skin_bg = super::shared_mesh::get_skin_bind_group(context);
         let prev_models_buffer = context.buffer(&standard_resources::prev_models_buffer());
-        let prev_models_layout = context.backend.get_bind_group_layout("prev_models_bind_group_layout").unwrap().clone();
+        let prev_models_layout = context.shared.get_bind_group_layout("prev_models_bind_group_layout").unwrap().clone();
         let prev_models_bg = context.create_bind_group("prev_models_bind_group_layout", vec![prev_models_buffer.id], |ctx| {
             ctx.device.create_bind_group(&wgpu::BindGroupDescriptor {
                 layout: &prev_models_layout,
@@ -265,7 +265,7 @@ impl Node for PrePassNode {
             })
         });
 
-        let mesh_allocator = context.backend.imported_mesh_allocator.read().unwrap();
+        let mesh_allocator = context.shared.imported_mesh_allocator.read().unwrap();
         let visible_instances = context.buffer(&standard_resources::cull_visible_instance_buffer());
         let indirect_buffer = context.buffer(&standard_resources::cull_indirect_buffer());
 
@@ -334,8 +334,8 @@ impl Node for PrePassNode {
             }
         }
 
-        if !context.backend.pick_in_flight {
-            if let Some((px, py)) = context.backend.pick_request.take() {
+        if !context.shared.pick_in_flight {
+            if let Some((px, py)) = context.shared.pick_request.take() {
                 let width = entity_id_tex.texture.width();
                 let height = entity_id_tex.texture.height();
                 if width > 0 && height > 0 {
@@ -349,7 +349,7 @@ impl Node for PrePassNode {
                             aspect: wgpu::TextureAspect::All,
                         },
                         wgpu::TexelCopyBufferInfo {
-                            buffer: &context.backend.pick_staging_buffer,
+                            buffer: &context.shared.pick_staging_buffer,
                             layout: wgpu::TexelCopyBufferLayout {
                                 offset: 0,
                                 bytes_per_row: Some(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT),
@@ -362,9 +362,9 @@ impl Node for PrePassNode {
                             depth_or_array_layers: 1,
                         },
                     );
-                    context.backend.pick_pending_entities =
+                    context.shared.pick_pending_entities =
                         context.extracted.pick_entity_bits.clone();
-                    context.backend.pick_ready_to_map = true;
+                    context.shared.pick_ready_to_map = true;
                 }
             }
         }

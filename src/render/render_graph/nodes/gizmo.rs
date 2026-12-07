@@ -61,7 +61,7 @@ impl Node for GizmoNode {
             let device = &context.render_context.device;
 
             let camera_bind_group_layout = context
-                .backend
+                .shared
                 .get_bind_group_layout("camera_bind_group_layout")
                 .unwrap();
 
@@ -123,7 +123,7 @@ impl Node for GizmoNode {
         let main_depth = context.texture(&standard_resources::main_depth());
 
         let camera_bind_group_layout = context
-            .backend
+            .shared
             .get_bind_group_layout("camera_bind_group_layout")
             .unwrap()
             .clone();

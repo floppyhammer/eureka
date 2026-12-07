@@ -99,7 +99,7 @@ impl Node for SsgiNode {
     fn run(&mut self, context: &mut FrameContext) {
         if self.pipeline.is_none() {
             let device = &context.render_context.device;
-            let _camera_layout = context.backend.get_bind_group_layout("camera_bind_group_layout").unwrap();
+            let _camera_layout = context.shared.get_bind_group_layout("camera_bind_group_layout").unwrap();
 
             let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("SSGI Bind Group Layout"),
@@ -152,7 +152,7 @@ impl Node for SsgiNode {
                 "SSGI Pipeline", false, None,
             ));
 
-            context.backend.add_bind_group_layout("ssgi_bind_group_layout", bind_group_layout);
+            context.shared.add_bind_group_layout("ssgi_bind_group_layout", bind_group_layout);
         }
 
         if self.denoise_pipeline.is_none() {
@@ -219,7 +219,7 @@ impl Node for SsgiNode {
                 "SSGI Denoise Pipeline", false, None,
             ));
 
-            context.backend.add_bind_group_layout("ssgi_denoise_bind_group_layout", denoise_layout);
+            context.shared.add_bind_group_layout("ssgi_denoise_bind_group_layout", denoise_layout);
         }
 
         let color = context.texture(&self.input_slot);
@@ -256,7 +256,7 @@ impl Node for SsgiNode {
 
         // 1. Pass 1: 原始 SSGI 光线步进 -> ssgi_raw
         let bind_group = context.render_context.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            layout: &context.backend.get_bind_group_layout("ssgi_bind_group_layout").unwrap(),
+            layout: &context.shared.get_bind_group_layout("ssgi_bind_group_layout").unwrap(),
             entries: &[
                 wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &camera_buffer.buffer, offset: 0, size: Some(wgpu::BufferSize::new(size_of::<crate::render::camera::CameraUniform>() as u64).unwrap()) }) },
                 wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&color.view) },
@@ -312,7 +312,7 @@ impl Node for SsgiNode {
         );
 
         let denoise_bind_group = context.render_context.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            layout: &context.backend.get_bind_group_layout("ssgi_denoise_bind_group_layout").unwrap(),
+            layout: &context.shared.get_bind_group_layout("ssgi_denoise_bind_group_layout").unwrap(),
             entries: &[
                 wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &camera_buffer.buffer, offset: 0, size: Some(wgpu::BufferSize::new(size_of::<crate::render::camera::CameraUniform>() as u64).unwrap()) }) },
                 wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&raw_ssgi.view) },

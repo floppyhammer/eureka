@@ -53,6 +53,30 @@ pub(crate) enum RenderCommand {
     Pick(u32, u32),
 }
 
+/// RenderGraph 与各 Node 在录制命令期间共享的持久化渲染资源与状态。
+/// 从 `RenderBackend` 中拆出后，`RenderBackend::run` 可以同时可变借用
+/// `self.render_graph` 和 `self.shared`，无需再用 `std::mem::take` 绕行。
+pub struct RenderSharedResources {
+    pub(crate) dummy_2d_view: wgpu::TextureView,
+    pub(crate) dummy_cube_view: wgpu::TextureView,
+    pub(crate) dummy_3d_view: wgpu::TextureView,
+    pub(crate) imported_texture_cache: Arc<RwLock<TextureCache>>,
+    pub(crate) imported_material_cache: Arc<RwLock<MaterialCache>>,
+    pub(crate) sky_imported_resources: SkyImportedResources,
+    pub(crate) imported_mesh_cache: Arc<RwLock<MeshCache>>,
+    pub(crate) imported_mesh_allocator: Arc<RwLock<MeshAllocator>>,
+    bind_group_layouts: HashMap<String, wgpu::BindGroupLayout>,
+
+    // GPU Picking (1x1 async readback)
+    pub(crate) pick_request: Option<(u32, u32)>,
+    pub(crate) pick_staging_buffer: wgpu::Buffer,
+    pub(crate) pick_mapped_flag: Arc<std::sync::atomic::AtomicBool>,
+    pub(crate) pick_in_flight: bool,
+    pub(crate) pick_ready_to_map: bool,
+    pub(crate) pick_pending_entities: Vec<u64>,
+    pub(crate) pick_result_tx: std::sync::mpsc::Sender<Option<u64>>,
+}
+
 /// 运行在独立线程的渲染后端
 pub struct RenderBackend {
     pub(crate) surface: wgpu::Surface<'static>,
@@ -63,18 +87,8 @@ pub struct RenderBackend {
     pub(crate) active_has_3d: bool,
     /// 渲染图，各帧共享
     pub(crate) render_graph: RenderGraph,
-    // 保存一些各帧共享的资源
-    pub(crate) dummy_2d_view: wgpu::TextureView,
-    pub(crate) dummy_cube_view: wgpu::TextureView,
-    pub(crate) dummy_3d_view: wgpu::TextureView,
-    // 共享缓存
-    pub(crate) imported_texture_cache: Arc<RwLock<TextureCache>>,
-    pub(crate) imported_material_cache: Arc<RwLock<MaterialCache>>,
-    pub(crate) sky_imported_resources: SkyImportedResources,
-    pub(crate) imported_mesh_cache: Arc<RwLock<MeshCache>>,
-    pub(crate) imported_mesh_allocator: Arc<RwLock<MeshAllocator>>,
-    /// 持久化存在，各帧共享
-    bind_group_layouts: HashMap<String, wgpu::BindGroupLayout>,
+    /// 供 RenderGraph 节点访问的共享渲染资源与状态
+    pub(crate) shared: RenderSharedResources,
 
     // GPU Profiling (Multi-buffered)
     timestamp_query_set: Option<wgpu::QuerySet>,
@@ -83,15 +97,6 @@ pub struct RenderBackend {
     timestamp_mapped_flags: Vec<Arc<std::sync::atomic::AtomicBool>>,
     timestamp_active: Vec<bool>, // 新增：追踪缓冲区是否正在被 GPU 或 CPU 使用
     current_timestamp_index: usize,
-
-    // GPU Picking (1x1 async readback)
-    pub(crate) pick_request: Option<(u32, u32)>,
-    pub(crate) pick_staging_buffer: wgpu::Buffer,
-    pub(crate) pick_mapped_flag: Arc<std::sync::atomic::AtomicBool>,
-    pub(crate) pick_in_flight: bool,
-    pub(crate) pick_ready_to_map: bool,
-    pub(crate) pick_pending_entities: Vec<u64>,
-    pub(crate) pick_result_tx: std::sync::mpsc::Sender<Option<u64>>,
 }
 
 impl RenderBackend {
@@ -239,29 +244,31 @@ impl RenderBackend {
             egui_backend_renderer,
             active_config,
             active_has_3d,
-            dummy_2d_view,
-            dummy_cube_view,
-            dummy_3d_view,
             render_graph,
-            sky_imported_resources,
-            imported_texture_cache,
-            imported_material_cache,
-            imported_mesh_cache,
-            imported_mesh_allocator,
-            bind_group_layouts: Default::default(),
+            shared: RenderSharedResources {
+                dummy_2d_view,
+                dummy_cube_view,
+                dummy_3d_view,
+                imported_texture_cache,
+                imported_material_cache,
+                sky_imported_resources,
+                imported_mesh_cache,
+                imported_mesh_allocator,
+                bind_group_layouts: Default::default(),
+                pick_request: None,
+                pick_staging_buffer,
+                pick_mapped_flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+                pick_in_flight: false,
+                pick_ready_to_map: false,
+                pick_pending_entities: Vec::new(),
+                pick_result_tx,
+            },
             timestamp_query_set,
             timestamp_resolve_buffer,
             timestamp_destination_buffers,
             timestamp_mapped_flags,
             timestamp_active,
             current_timestamp_index: 0,
-            pick_request: None,
-            pick_staging_buffer,
-            pick_mapped_flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            pick_in_flight: false,
-            pick_ready_to_map: false,
-            pick_pending_entities: Vec::new(),
-            pick_result_tx,
         }
     }
 
@@ -318,13 +325,13 @@ impl RenderBackend {
 
         // 处理旧数据并释放缓冲区
         self.process_timestamps(render_context);
-        self.process_pick_readback();
+        self.shared.process_pick_readback();
 
-        if self.pick_request.is_none() {
-            self.pick_request = extracted.pick_request;
+        if self.shared.pick_request.is_none() {
+            self.shared.pick_request = extracted.pick_request;
         }
         if !has_3d {
-            self.pick_request = None;
+            self.shared.pick_request = None;
         }
 
         let surface_texture = match self.surface.get_current_texture() {
@@ -359,9 +366,12 @@ impl RenderBackend {
         let prepared_frame = self.prepare(render_context, &mut extracted);
 
         // 2. Run graph and record render commands
-        let mut graph = std::mem::take(&mut self.render_graph);
-        let cmd_buf = graph.run(render_context, self, &prepared_frame, &final_output_view);
-        self.render_graph = graph;
+        let cmd_buf = self.render_graph.run(
+            render_context,
+            &mut self.shared,
+            &prepared_frame,
+            &final_output_view,
+        );
 
         // 3. Render Egui Debug UI
         let egui_cmd_bufs = if let Some(renderer) = &mut self.egui_backend_renderer {
@@ -461,11 +471,12 @@ impl RenderBackend {
                 (self.current_timestamp_index + 1) % self.timestamp_destination_buffers.len();
         }
 
-        if self.pick_ready_to_map {
-            self.pick_ready_to_map = false;
-            self.pick_in_flight = true;
-            let flag = self.pick_mapped_flag.clone();
-            self.pick_staging_buffer
+        if self.shared.pick_ready_to_map {
+            self.shared.pick_ready_to_map = false;
+            self.shared.pick_in_flight = true;
+            let flag = self.shared.pick_mapped_flag.clone();
+            self.shared
+                .pick_staging_buffer
                 .slice(0..4)
                 .map_async(wgpu::MapMode::Read, move |result| {
                     if result.is_ok() {
@@ -481,8 +492,10 @@ impl RenderBackend {
             .render_frame_count
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
+}
 
-    fn process_pick_readback(&mut self) {
+impl RenderSharedResources {
+    pub(crate) fn process_pick_readback(&mut self) {
         if self
             .pick_mapped_flag
             .load(std::sync::atomic::Ordering::Acquire)
@@ -510,7 +523,9 @@ impl RenderBackend {
             let _ = self.pick_result_tx.send(entity_bits);
         }
     }
+}
 
+impl RenderBackend {
     fn process_timestamps(&mut self, render_context: &RenderContext) {
         // 检查所有缓冲区，看看哪个已经准备好读取了
         for (i, buffer) in self.timestamp_destination_buffers.iter().enumerate() {
@@ -538,8 +553,9 @@ impl RenderBackend {
             }
         }
     }
+}
 
-
+impl RenderSharedResources {
     pub(crate) fn setup_layouts(&mut self, render_context: &RenderContext) {
         if self
             .get_bind_group_layout("bindless_bind_group_layout")

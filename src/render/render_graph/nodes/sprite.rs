@@ -107,13 +107,13 @@ impl Node for SpriteNode {
             let device = &context.render_context.device;
 
             let camera_bind_group_layout = context
-                .backend
+                .shared
                 .get_bind_group_layout("camera_bind_group_layout")
                 .unwrap()
                 .clone();
 
             let bindless_bind_group_layout = context
-                .backend
+                .shared
                 .get_bind_group_layout("bindless_bind_group_layout")
                 .unwrap()
                 .clone();

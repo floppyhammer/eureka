@@ -167,7 +167,7 @@ impl Node for TaaNode {
             ));
 
             context
-                .backend
+                .shared
                 .add_bind_group_layout("taa_bind_group_layout", bind_group_layout);
         }
 
@@ -214,7 +214,7 @@ impl Node for TaaNode {
         });
 
         let bind_group_layout = context
-            .backend
+            .shared
             .get_bind_group_layout("taa_bind_group_layout")
             .unwrap()
             .clone();
