@@ -168,7 +168,7 @@ impl Node for SpriteNode {
         let vertex_buffer = context.buffer(&standard_resources::sprite_vertex_buffer());
         let index_buffer = context.buffer(&standard_resources::sprite_index_buffer());
 
-        let has_3d = context.extracted.cameras.types.iter().any(|t| *t == crate::render::camera::CameraType::D3);
+        let has_3d = context.extracted.cameras.iter().any(|c| c.camera_type == crate::render::camera::CameraType::D3);
         let load_op = if has_3d {
             wgpu::LoadOp::Load
         } else {
@@ -231,9 +231,8 @@ fn create_batches(
 
     // 找到第一个 D2 类型的相机
     let camera_index = extracted_cameras
-        .types
         .iter()
-        .position(|t| *t == crate::render::camera::CameraType::D2);
+        .position(|c| c.camera_type == crate::render::camera::CameraType::D2);
 
     // 如果没有 2D 相机，则不渲染任何 2D 元素
     let camera_index = match camera_index {

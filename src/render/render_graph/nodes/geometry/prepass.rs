@@ -315,8 +315,8 @@ impl Node for PrePassNode {
             });
 
             // 目前只针对 3D 相机
-            for (camera_idx, cam_type) in context.extracted.cameras.types.iter().enumerate() {
-                if *cam_type == CameraType::D3 {
+            for (camera_idx, cam) in context.extracted.cameras.iter().enumerate() {
+                if cam.camera_type == CameraType::D3 {
                     let offset = camera_idx as u32 * CameraUniform::get_uniform_offset_unit();
                     render_pass.set_pipeline(self.pipeline.as_ref().unwrap());
                     render_pass.set_bind_group(0, &camera_bg, &[offset]);

@@ -320,9 +320,8 @@ impl Node for CullingNode {
         let Some(camera_index) = context
             .extracted
             .cameras
-            .types
             .iter()
-            .position(|t| *t == CameraType::D3)
+            .position(|c| c.camera_type == CameraType::D3)
         else {
             return;
         };

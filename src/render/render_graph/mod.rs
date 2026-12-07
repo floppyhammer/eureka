@@ -20,7 +20,6 @@ pub(crate) fn has_3d_camera(prepared: &crate::render::render_backend::PreparedFr
     prepared
         .extracted
         .cameras
-        .types
         .iter()
-        .any(|t| *t == crate::render::camera::CameraType::D3)
+        .any(|c| c.camera_type == crate::render::camera::CameraType::D3)
 }

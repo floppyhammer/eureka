@@ -119,8 +119,8 @@ impl Node for TransparentMeshNode {
         let mesh_cache = context.shared.imported_mesh_cache.read().unwrap();
         let allocator = context.shared.imported_mesh_allocator.read().unwrap();
 
-        for (camera_idx, cam_type) in extracted.cameras.types.iter().enumerate() {
-            if *cam_type == CameraType::D3 {
+        for (camera_idx, cam) in extracted.cameras.iter().enumerate() {
+            if cam.camera_type == CameraType::D3 {
                 let offset = camera_idx as u32 * CameraUniform::get_uniform_offset_unit();
                 render_pass.set_pipeline(self.pipeline.as_ref().unwrap());
                 render_pass.set_bind_group(0, &camera_bg, &[offset]);

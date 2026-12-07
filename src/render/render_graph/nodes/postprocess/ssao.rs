@@ -396,13 +396,11 @@ impl Node for SsaoNode {
         // 查找是否有任何 3D 相机开启了 SSAO
         let mut camera_wants_ssao = false;
 
-        for i in 0..context.extracted.cameras.types.len() {
-            if context.extracted.cameras.types[i] == CameraType::D3 {
-                if context.extracted.cameras.uniforms[i].ssao_enabled == 1 {
-                    camera_wants_ssao = true;
-                    ssao_camera_index = i;
-                    break;
-                }
+        for (i, cam) in context.extracted.cameras.iter().enumerate() {
+            if cam.camera_type == CameraType::D3 && cam.uniform.ssao_enabled == 1 {
+                camera_wants_ssao = true;
+                ssao_camera_index = i;
+                break;
             }
         }
 

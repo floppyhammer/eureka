@@ -306,9 +306,8 @@ impl RenderBackend {
 
         let has_3d = extracted
             .cameras
-            .types
             .iter()
-            .any(|t| *t == crate::render::camera::CameraType::D3);
+            .any(|c| c.camera_type == crate::render::camera::CameraType::D3);
 
         let target_config = if has_3d {
             extracted.render_config.clone()

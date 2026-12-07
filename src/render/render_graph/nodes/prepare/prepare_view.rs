@@ -59,22 +59,22 @@ impl Node for PrepareViewNode {
                 .add_bind_group_layout("camera_bind_group_layout", camera_bind_group_layout);
         }
 
-        let uniforms = &context.extracted.cameras.uniforms;
+        let cameras = &context.extracted.cameras;
 
         // No cameras.
-        if uniforms.is_empty() {
+        if cameras.is_empty() {
             return;
         }
 
-        let camera_count = uniforms.len();
+        let camera_count = cameras.len();
         let offset_unit = CameraUniform::get_uniform_offset_unit();
 
         let camera_buffer = context.buffer(&standard_resources::camera_buffer());
 
         // 2. 准备数据并写入
         let mut aligned_up_data = vec![0u8; offset_unit as usize * camera_count];
-        for i in 0..camera_count {
-            let slice = bytemuck::cast_slice(&uniforms[i..i + 1]);
+        for (i, cam) in cameras.iter().enumerate() {
+            let slice = bytemuck::bytes_of(&cam.uniform);
             let offset = i * offset_unit as usize;
             aligned_up_data[offset..offset + slice.len()].copy_from_slice(slice);
         }

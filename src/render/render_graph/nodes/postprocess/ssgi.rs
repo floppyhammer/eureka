@@ -233,7 +233,7 @@ impl Node for SsgiNode {
         let default_sampler = context.get_sampler(SamplerKey::default());
 
         // 如果 SSGI 未开启，直接清空并跳过后续绘制
-        let ssgi_enabled = context.extracted.cameras.uniforms.iter().any(|u| u.ssgi_enabled != 0);
+        let ssgi_enabled = context.extracted.cameras.iter().any(|c| c.uniform.ssgi_enabled != 0);
         if !ssgi_enabled {
             context.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("SSGI Pass (Disabled)"),

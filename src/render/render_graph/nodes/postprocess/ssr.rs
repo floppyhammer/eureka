@@ -200,7 +200,7 @@ impl Node for SsrNode {
         let camera_buffer = context.buffer(&standard_resources::camera_buffer());
 
         // 如果 SSR 未开启，直接清空并跳过后续绘制
-        let ssr_enabled = context.extracted.cameras.uniforms.iter().any(|u| u.ssr_enabled != 0);
+        let ssr_enabled = context.extracted.cameras.iter().any(|c| c.uniform.ssr_enabled != 0);
         if !ssr_enabled {
             context.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("SSR Pass (Disabled)"),

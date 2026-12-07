@@ -77,13 +77,11 @@ impl RenderBackend {
             // A. 获取主相机视角和视锥体
             let (view_pos, frustum) = extracted
                 .cameras
-                .uniforms
                 .iter()
-                .enumerate()
-                .find(|(i, _)| extracted.cameras.types[*i] == crate::render::camera::CameraType::D3)
-                .map(|(_, u)| {
-                    let pos = glam::Vec3::from_slice(&u.view_position[0..3]);
-                    let vp = glam::Mat4::from_cols_array_2d(&u.view_proj);
+                .find(|c| c.camera_type == crate::render::camera::CameraType::D3)
+                .map(|c| {
+                    let pos = glam::Vec3::from_slice(&c.uniform.view_position[0..3]);
+                    let vp = glam::Mat4::from_cols_array_2d(&c.uniform.view_proj);
                     (pos, crate::math::frustum::Frustum::from_view_proj(vp))
                 })
                 .unwrap_or((

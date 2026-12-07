@@ -9,21 +9,36 @@ pub(crate) enum CameraType {
     D3,
 }
 
+#[derive(Clone)]
+pub(crate) struct ExtractedCamera {
+    pub(crate) camera_type: CameraType,
+    pub(crate) uniform: CameraUniform,
+}
+
 #[derive(Default, Clone)]
 pub(crate) struct ExtractedCameras {
-    pub(crate) types: Vec<CameraType>,
-    pub(crate) uniforms: Vec<CameraUniform>,
+    pub(crate) items: Vec<ExtractedCamera>,
+}
+
+impl std::ops::Deref for ExtractedCameras {
+    type Target = [ExtractedCamera];
+
+    fn deref(&self) -> &Self::Target {
+        &self.items
+    }
 }
 
 impl ExtractedCameras {
     pub(crate) fn add(&mut self, camera_type: CameraType, uniform: CameraUniform) {
-        self.types.push(camera_type);
-        self.uniforms.push(uniform);
+        self.items.push(ExtractedCamera {
+            camera_type,
+            uniform,
+        });
     }
 
     #[allow(dead_code)]
     pub fn get_buffer_key(&self) -> BufferKey {
-        let camera_count = self.uniforms.len();
+        let camera_count = self.items.len();
         let offset_unit = CameraUniform::get_uniform_offset_unit();
         let buffer_size = offset_unit * camera_count as u32;
 

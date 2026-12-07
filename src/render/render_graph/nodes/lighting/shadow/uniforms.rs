@@ -57,7 +57,7 @@ pub(super) fn upload_directional_shadow_uniforms(
         return;
     };
 
-    let camera_uniform = context.extracted.cameras.uniforms[camera_idx];
+    let camera_uniform = context.extracted.cameras[camera_idx].uniform;
     let light_dir = Vec3::from_array(directional_light.direction).normalize();
 
     let near = 0.1;

@@ -144,9 +144,8 @@ impl Node for ShadowNode {
         let Some(first_3d_cam) = context
             .extracted
             .cameras
-            .types
             .iter()
-            .position(|t| *t == CameraType::D3)
+            .position(|c| c.camera_type == CameraType::D3)
         else {
             return;
         };
