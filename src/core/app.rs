@@ -298,7 +298,7 @@ impl App {
             if has_3d {
                 egui.has_3d = true;
                 let mut config = config_to_use.unwrap_or_default();
-                let egui_output = egui.run(window, &mut config, &self.world.ecs);
+                let egui_output = egui.run(window, &mut config, &self.world.ecs, &singletons.time);
 
                 let mut camera_query = self
                     .world
@@ -313,7 +313,8 @@ impl App {
             } else {
                 egui.has_3d = false;
                 let mut fallback_config = egui.config.clone();
-                let egui_output = egui.run(window, &mut fallback_config, &self.world.ecs);
+                let egui_output =
+                    egui.run(window, &mut fallback_config, &self.world.ecs, &singletons.time);
                 egui.config = fallback_config;
                 egui_output
             }

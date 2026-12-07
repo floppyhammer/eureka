@@ -1,13 +1,16 @@
 mod backend_renderer;
 mod config_panel;
+mod profiler_panel;
 mod render_graph_panel;
 mod scene_tree;
 
 pub use backend_renderer::EguiBackendRenderer;
 
+use crate::core::time::Time;
 use crate::render::render_graph::config::RenderGraphConfig;
 use crate::render::render_graph::RenderGraph;
 use hecs::World as EcsWorld;
+use profiler_panel::ProfilerState;
 use std::collections::HashMap;
 use winit::event::WindowEvent;
 use winit::window::Window;
@@ -18,6 +21,8 @@ pub struct EguiMain {
     pub show_config_inspector: bool,
     pub show_node_graph: bool,
     pub show_scene_tree: bool,
+    pub show_profiler: bool,
+    pub profiler: ProfilerState,
     pub node_positions: HashMap<String, egui::Pos2>,
     pub selected_node: Option<String>,
     pub config: RenderGraphConfig,
@@ -60,6 +65,8 @@ impl EguiMain {
             show_config_inspector: true,
             show_node_graph: false,
             show_scene_tree: true,
+            show_profiler: false,
+            profiler: ProfilerState::default(),
             node_positions: HashMap::new(),
             selected_node: None,
             config,
@@ -86,14 +93,16 @@ impl EguiMain {
         window: &Window,
         config: &mut RenderGraphConfig,
         ecs: &EcsWorld,
+        time: &Time,
     ) -> (Vec<egui::ClippedPrimitive>, egui::TexturesDelta, f32) {
+        self.profiler.record(time);
         let raw_input = self.egui_state.take_egui_input(window);
         let mut config_changed = false;
         let temp_graph = RenderGraph::build_from_config_and_camera(config.clone(), self.has_3d);
         let ctx = self.egui_ctx.clone();
 
         self.egui_ctx.begin_pass(raw_input);
-        self.ui(&ctx, config, &temp_graph, &mut config_changed, ecs);
+        self.ui(&ctx, config, &temp_graph, &mut config_changed, ecs, time);
         let mut full_output = self.egui_ctx.end_pass();
 
         self.egui_state
@@ -141,15 +150,18 @@ impl EguiMain {
         render_graph: &RenderGraph,
         config_changed: &mut bool,
         ecs: &EcsWorld,
+        time: &Time,
     ) {
         egui::Window::new("Eureka Inspector").show(ctx, |ui| {
             ui.checkbox(&mut self.show_scene_tree, "Scene Entities");
             ui.checkbox(&mut self.show_config_inspector, "Render Config");
             ui.checkbox(&mut self.show_node_graph, "Render Graph Topology");
+            ui.checkbox(&mut self.show_profiler, "Performance / GPU Profiler");
         });
 
         self.show_config_inspector_window(ctx, config, config_changed);
         self.show_render_graph_window(ctx, render_graph);
         self.show_scene_tree_window(ctx, ecs);
+        self.show_profiler_window(ctx, time);
     }
 }
