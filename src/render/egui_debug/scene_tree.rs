@@ -66,18 +66,6 @@ impl EguiMain {
         for root in &roots {
             self.show_entity_node(ui, ecs, *root, &children_map, 0);
         }
-
-        // 显示选中实体的详细信息
-        if let Some(selected) = self.selected_entity {
-            ui.separator();
-            ui.heading("Entity Details");
-
-            // 获取名称
-            if let Ok(name) = ecs.get::<&crate::scene::Name>(selected) {
-                ui.label(format!("Name: {}", name.0));
-            }
-            ui.label(format!("Entity ID: {:?}", selected));
-        }
     }
 
     /// 递归显示实体节点

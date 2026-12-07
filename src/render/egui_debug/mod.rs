@@ -1,5 +1,6 @@
 mod backend_renderer;
 mod config_panel;
+mod entity_inspector;
 mod profiler_panel;
 mod render_graph_panel;
 mod scene_tree;
@@ -21,6 +22,7 @@ pub struct EguiMain {
     pub show_config_inspector: bool,
     pub show_node_graph: bool,
     pub show_scene_tree: bool,
+    pub show_entity_inspector: bool,
     pub show_profiler: bool,
     pub profiler: ProfilerState,
     pub node_positions: HashMap<String, egui::Pos2>,
@@ -62,9 +64,10 @@ impl EguiMain {
         Self {
             egui_ctx,
             egui_state,
-            show_config_inspector: true,
+            show_config_inspector: false,
             show_node_graph: false,
-            show_scene_tree: true,
+            show_scene_tree: false,
+            show_entity_inspector: false,
             show_profiler: false,
             profiler: ProfilerState::default(),
             node_positions: HashMap::new(),
@@ -92,7 +95,7 @@ impl EguiMain {
         &mut self,
         window: &Window,
         config: &mut RenderGraphConfig,
-        ecs: &EcsWorld,
+        ecs: &mut EcsWorld,
         time: &Time,
     ) -> (Vec<egui::ClippedPrimitive>, egui::TexturesDelta, f32) {
         self.profiler.record(time);
@@ -149,11 +152,12 @@ impl EguiMain {
         config: &mut RenderGraphConfig,
         render_graph: &RenderGraph,
         config_changed: &mut bool,
-        ecs: &EcsWorld,
+        ecs: &mut EcsWorld,
         time: &Time,
     ) {
         egui::Window::new("Eureka Inspector").show(ctx, |ui| {
             ui.checkbox(&mut self.show_scene_tree, "Scene Entities");
+            ui.checkbox(&mut self.show_entity_inspector, "Entity Inspector");
             ui.checkbox(&mut self.show_config_inspector, "Render Config");
             ui.checkbox(&mut self.show_node_graph, "Render Graph Topology");
             ui.checkbox(&mut self.show_profiler, "Performance / GPU Profiler");
@@ -162,6 +166,7 @@ impl EguiMain {
         self.show_config_inspector_window(ctx, config, config_changed);
         self.show_render_graph_window(ctx, render_graph);
         self.show_scene_tree_window(ctx, ecs);
+        self.show_entity_inspector_window(ctx, ecs);
         self.show_profiler_window(ctx, time);
     }
 }
